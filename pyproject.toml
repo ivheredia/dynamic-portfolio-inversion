@@ -1,0 +1,119 @@
+[build-system]
+requires = ["setuptools>=75.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dynamic-portfolio-inversion"
+version = "0.1.0"
+description = "Dynamic convex portfolio weight inversion from aggregate return series under simplex, box, and regularized priors"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "Ivan Heredia de la Cruz", email = "ivheredia@gmail.com" }]
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=2.0",
+    "scipy>=1.14",
+    "clarabel>=0.9",
+    "scikit-learn>=1.5",
+]
+
+[project.optional-dependencies]
+verification = [
+    "osqp>=0.6",
+    "cvxopt>=1.3",
+]
+dev = [
+    "pytest>=8.3",
+    "pytest-cov>=6.0",
+    "hypothesis>=6.115",
+    "mypy>=1.13",
+    "ruff>=0.8",
+]
+
+[project.urls]
+Homepage = "https://github.com/ivheredia/dynamic-portfolio-inversion"
+Repository = "https://github.com/ivheredia/dynamic-portfolio-inversion"
+Author = "https://www.linkedin.com/in/ivheredia/"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+portfolio_inversion = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+norecursedirs = [".*"]
+addopts = "--strict-markers"
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unused_ignores = true
+disallow_any_generics = true
+mypy_path = "src"
+
+[[tool.mypy.overrides]]
+module = [
+    "clarabel.*",
+    "cvxopt.*",
+    "osqp.*",
+    "scipy.*",
+    "sklearn.*",
+]
+ignore_missing_imports = true
+
+[tool.coverage.run]
+branch = true
+source = ["portfolio_inversion"]
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = true
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = [
+    "E",
+    "F",
+    "W",
+    "I",
+    "B",
+    "UP",
+    "C90",
+    "PL",
+    "BLE",
+    "PGH",
+    "PTH",
+    "NPY",
+    "SIM",
+    "PT",
+    "RUF",
+    "ISC",
+    "S110",
+    "S112",
+]
+ignore = [
+    "E501",
+    "PLR0913",
+    "PLR0915",
+    "PLR0917",
+    "RUF001",
+    "RUF002",
+    "RUF003",
+]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 12
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["PLR2004"]

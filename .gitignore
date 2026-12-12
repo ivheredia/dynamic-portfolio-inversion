@@ -1,0 +1,30 @@
+# Virtual environments and packaging artifacts
+.venv/
+venv/
+build/
+dist/
+*.egg-info/
+
+# Bytecode, test, type-checker, and linter caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+.coverage
+.coverage.*
+htmlcov/
+
+# Local agent governance and external firewall scripts (never tracked)
+AGENTS.md
+.agents/
+.superpowers/
+*ip_leak_scan*
+
+# Temporary atomic write buffers, secrets, and OS metadata
+*.tmp*
+*.bak
+.env
+.env.*
+.DS_Store
