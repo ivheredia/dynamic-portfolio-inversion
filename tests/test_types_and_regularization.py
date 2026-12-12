@@ -14,6 +14,8 @@ from sklearn.covariance import LedoitWolf
 
 import portfolio_inversion as pi
 from portfolio_inversion.regularization import (
+    _assemble_regularization_terms,
+    _normalize_sample_weights,
     build_gaussian_prior_matrices,
     build_qp_matrices,
     build_turnover_penalty_matrix,
@@ -654,3 +656,162 @@ def test_property_psd_sqrt_factor_reproduces_quadratic_form(
     lhs = float(np.sum((l_fac @ vec) ** 2))
     rhs = float(vec @ cov @ vec)
     assert lhs == pytest.approx(rhs, abs=1e-12)
+
+
+def test_normalize_sample_weights_rejects_ieee754_sum_overflow() -> None:
+    overflow_w = np.array([1e308, 1e308], dtype=np.float64)
+    with pytest.raises(ValueError, match="sample_w"):
+        compute_kish_effective_sample_size(overflow_w, 2)
+    with pytest.raises(ValueError, match="sample_w"):
+        build_qp_matrices(np.zeros((2, 2)), np.zeros(2), sample_w=overflow_w)
+    with pytest.raises(ValueError, match="penalty_sample_w"):
+        build_qp_matrices(
+            np.zeros((2, 2)),
+            np.zeros(2),
+            w_prev=np.array([0.5, 0.5]),
+            lam_turn=0.1,
+            penalty_sample_w=overflow_w,
+        )
+
+
+def test_rejects_bool_scalars_float_for_int_and_non_numeric_array_dtypes() -> None:
+    # Boolean scalars masquerading as integers or floats
+    with pytest.raises(ValueError, match="window_len"):
+        compute_sample_weights(True)
+    with pytest.raises(ValueError, match="halflife_days"):
+        compute_sample_weights(5, halflife_days=True)
+    with pytest.raises(ValueError, match="window_len"):
+        compute_kish_effective_sample_size(None, True)
+    with pytest.raises(ValueError, match="n_assets"):
+        build_gaussian_prior_matrices([], True, w_eff=10.0)
+    with pytest.raises(ValueError, match="w_eff"):
+        build_gaussian_prior_matrices([], 2, w_eff=True)
+    with pytest.raises(ValueError, match="target"):
+        GaussianLinearPrior(name="p", a_vec=np.ones(2), target=False, sigma=0.1, sig_eps=0.01)
+    with pytest.raises(ValueError, match="sigma"):
+        GaussianLinearPrior(name="p", a_vec=np.ones(2), target=0.0, sigma=True, sig_eps=0.01)
+    with pytest.raises(ValueError, match="weight_mult"):
+        GaussianLinearPrior(
+            name="p",
+            a_vec=np.ones(2),
+            target=0.0,
+            sigma=0.1,
+            sig_eps=0.01,
+            weight_mult=np.bool_(True),  # type: ignore[arg-type]
+        )
+    with pytest.raises(ValueError, match="solve_ms"):
+        ConicDiagnostics(status="Solved", solve_ms=False, max_cone_violation=0.0, max_slack_pct=0.0, binding_count=0)
+    with pytest.raises(ValueError, match="binding_count"):
+        ConicDiagnostics(status="Solved", solve_ms=0.1, max_cone_violation=0.0, max_slack_pct=0.0, binding_count=True)
+    with pytest.raises(ValueError, match="tol"):
+        psd_sqrt_factor(np.eye(2), tol=False)
+    with pytest.raises(ValueError, match="penalty_blend_eta"):
+        build_turnover_penalty_matrix(np.eye(2), metric="cov_blend", eta=True)
+    with pytest.raises(ValueError, match="lam_turn"):
+        build_qp_matrices(np.zeros((3, 2)), np.zeros(3), lam_turn=False)
+    with pytest.raises(ValueError, match="prior_tensions"):
+        WindowResult(
+            weights=np.array([0.5, 0.5]),
+            status="Solved",
+            solve_ms=0.1,
+            primal_violation=0.0,
+            effective_sample_size=5.0,
+            prior_tensions={"k": True},
+        )
+
+    # Floats passed to integer-count parameters and non-str text fields
+    with pytest.raises(ValueError, match="window_len"):
+        compute_sample_weights(2.5)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="window_len"):
+        compute_kish_effective_sample_size(None, 2.9)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="n_assets"):
+        build_gaussian_prior_matrices([], 2.9, w_eff=10.0)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="binding_count"):
+        ConicDiagnostics(
+            status="Solved",
+            solve_ms=0.1,
+            max_cone_violation=0.0,
+            max_slack_pct=0.0,
+            binding_count=1.5,  # type: ignore[arg-type]
+        )
+    with pytest.raises(ValueError, match="name"):
+        GaussianLinearPrior(
+            name=123,  # type: ignore[arg-type]
+            a_vec=np.ones(2),
+            target=0.0,
+            sigma=0.1,
+            sig_eps=0.01,
+        )
+
+    # Non-numeric array dtypes (bool, complex, str)
+    bool_vec = np.array([True, False])
+    complex_mat = np.array([[1.0 + 1.0j, 0.0], [0.0, 1.0]])
+    str_vec = np.array(["0.5", "0.5"])
+    with pytest.raises(ValueError, match="dtype"):
+        GaussianLinearPrior(name="p", a_vec=bool_vec, target=0.0, sigma=0.1, sig_eps=0.01)
+    with pytest.raises(ValueError, match="dtype"):
+        psd_sqrt_factor(complex_mat)
+    with pytest.raises(ValueError, match="dtype"):
+        WindowResult(
+            weights=str_vec,
+            status="Solved",
+            solve_ms=0.1,
+            primal_violation=0.0,
+            effective_sample_size=5.0,
+            prior_tensions={},
+        )
+    with pytest.raises(ValueError, match="dtype"):
+        LinearConstraints(
+            A_eq=np.array([[True, True]]),
+            b_eq=np.array([1.0]),
+            G_ineq=np.eye(2),
+            h_ineq=np.ones(2),
+        )
+    with pytest.raises(ValueError, match="dtype"):
+        build_qp_matrices(np.array([[True, False], [False, True]]), np.zeros(2))
+
+
+def test_assemble_regularization_terms_shared_helper_exact_parity() -> None:
+    rng = np.random.default_rng(99)
+    x_win = rng.normal(0.0, 0.01, size=(20, 3))
+    raw_sw = compute_sample_weights(20, halflife_days=10.0)
+    sw = _normalize_sample_weights(raw_sw, 20, name="sample_w")
+    xw = x_win * np.sqrt(sw)[:, None]
+    h_fit = (100.0**2) * (xw.T @ xw)
+    w_prev = np.array([0.5, 0.3, 0.2])
+    w_prior = np.array([0.3, 0.4, 0.3])
+    td = np.array([1.0, 2.0, 4.0])
+    prior = GaussianLinearPrior("p0", np.array([1.0, -1.0, 0.0]), 0.1, 0.05, 0.002)
+
+    p_reg, q_reg = _assemble_regularization_terms(
+        x_win,
+        h_fit,
+        sample_w=sw,
+        w_prev=w_prev,
+        lam_turn=0.6,
+        gamma_prior=0.2,
+        w_prior=w_prior,
+        penalty_metric="cov_blend",
+        penalty_blend_eta=0.25,
+        turn_diag_weights=td,
+        gaussian_priors=[prior],
+        return_scale=100.0,
+    )
+    p_qp, q_qp = build_qp_matrices(
+        x_win,
+        np.zeros(20),
+        sample_w=raw_sw,
+        w_prev=w_prev,
+        lam_turn=0.6,
+        gamma_prior=0.2,
+        w_prior=w_prior,
+        penalty_metric="cov_blend",
+        penalty_blend_eta=0.25,
+        turn_diag_weights=td,
+        gaussian_priors=[prior],
+        return_scale=100.0,
+        ridge_eps=0.0,
+    )
+    assert np.allclose(0.5 * (p_reg + p_reg.T), p_qp - 2.0 * h_fit, atol=1e-13)
+    assert float(np.max(np.abs(q_reg - q_qp))) == 0.0
+
