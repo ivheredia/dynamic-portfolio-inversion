@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 import sys
+from types import SimpleNamespace
 from typing import Any, cast
 
-import cvxopt
 import hypothesis.extra.numpy as hnp
 import hypothesis.strategies as st
 import numpy as np
 import pytest
-from hypothesis import given, settings
+from hypothesis import example, given, settings
 from numpy.typing import NDArray
 
 import portfolio_inversion as pi
@@ -24,6 +24,19 @@ from portfolio_inversion.qp_solvers import (
 )
 from portfolio_inversion.regularization import build_qp_matrices, compute_sample_weights
 from portfolio_inversion.types import VALID_QP_SOLVERS, GaussianLinearPrior, LinearConstraints, QpSolverName
+
+_CORE_QP_SOLVERS: tuple[QpSolverName, ...] = ("clarabel", "scipy_slsqp")
+
+
+def _installed_qp_solvers() -> tuple[QpSolverName, ...]:
+    try:
+        import cvxopt as _cvx  # noqa: PLC0415
+        import osqp as _osqp  # noqa: PLC0415
+
+        _ = (_cvx, _osqp)
+        return VALID_QP_SOLVERS
+    except ImportError:
+        return _CORE_QP_SOLVERS
 
 
 def _box_simplex_constraints(n_assets: int, lower: float = 0.0, upper: float = 1.0) -> LinearConstraints:
@@ -54,6 +67,28 @@ def _collinear_synthetic_window() -> tuple[NDArray[np.float64], NDArray[np.float
     return x_win, y_win, w_prev
 
 
+def _flat_rank_deficient_l1_counterexample() -> (
+    tuple[NDArray[np.float64], NDArray[np.float64], LinearConstraints, NDArray[np.float64], float]
+):
+    x_win = np.zeros((12, 2), dtype=np.float64)
+    x_win[:2, 0] = 0.02734375
+    y_win = np.zeros(12, dtype=np.float64)
+    w_prev = np.array([0.5, 0.5], dtype=np.float64)
+    return x_win, y_win, _box_simplex_constraints(2, 0.0, 1.0), w_prev, 0.25
+
+
+def _nullspace_subnormal_l1_counterexample() -> (
+    tuple[NDArray[np.float64], NDArray[np.float64], LinearConstraints, NDArray[np.float64], float]
+):
+    x_win = np.zeros((12, 4), dtype=np.float64)
+    x_win[0, 0] = 0.015625
+    x_win[1, 1] = -0.015625
+    x_win[1, 2] = 0.02734375
+    y_win = np.full(12, 2.22507386e-309, dtype=np.float64)
+    w_prev = np.full(4, 0.25, dtype=np.float64)
+    return x_win, y_win, _box_simplex_constraints(4, 0.0, 1.0), w_prev, 1.0
+
+
 def test_public_solver_reexports() -> None:
     for symbol in (
         "solve_qp_clarabel",
@@ -68,6 +103,8 @@ def test_public_solver_reexports() -> None:
 
 
 def test_four_way_qp_solver_parity_on_collinear_simplex() -> None:
+    pytest.importorskip("cvxopt")
+    pytest.importorskip("osqp")
     x_win, y_win, w_prev = _collinear_synthetic_window()
     n_obs, k_assets = x_win.shape
     constraints = _box_simplex_constraints(k_assets, lower=0.0, upper=0.45)
@@ -151,12 +188,10 @@ def test_missing_optional_verification_backend_raises_helpful_importerror(
     assert constraints.max_violation(w_l1) <= 1e-8
 
 
-def test_infeasible_constraints_raise_runtime_error_across_all_backends() -> None:
+def test_infeasible_constraints_raise_runtime_error_across_core_and_l1_backends() -> None:
     k_assets = 3
     p_mat = 2.0 * np.eye(k_assets, dtype=np.float64)
     q_vec = np.array([-0.4, -0.2, -0.1], dtype=np.float64)
-
-    # Review Focus #3: sum(w) == 1 with w_i <= 0.10 for K=3 (max possible sum is 0.30 < 1.0)
     infeasible_upper = LinearConstraints(
         A_eq=np.ones((1, k_assets), dtype=np.float64),
         b_eq=np.array([1.0], dtype=np.float64),
@@ -164,7 +199,6 @@ def test_infeasible_constraints_raise_runtime_error_across_all_backends() -> Non
         h_ineq=np.full(k_assets, 0.10, dtype=np.float64),
     )
     infeasible_box = _box_simplex_constraints(k_assets, lower=0.0, upper=0.10)
-
     x_win = np.array(
         [[0.01, -0.01, 0.005], [0.004, 0.008, -0.002], [-0.006, 0.003, 0.007], [0.002, 0.001, 0.004]],
         dtype=np.float64,
@@ -173,24 +207,71 @@ def test_infeasible_constraints_raise_runtime_error_across_all_backends() -> Non
     w_prev = np.full(k_assets, 1.0 / k_assets, dtype=np.float64)
 
     for bad_constraints in (infeasible_upper, infeasible_box):
-        for solver_name in VALID_QP_SOLVERS:
+        for solver_name in _CORE_QP_SOLVERS:
             with pytest.raises(RuntimeError):
                 solve_qp(p_mat, q_vec, bad_constraints, solver=solver_name)
         with pytest.raises(RuntimeError):
             solve_l1_turnover_clarabel(x_win, y_win, bad_constraints, w_prev, lam1=0.10)
 
 
+def test_infeasible_constraints_raise_runtime_error_on_verification_backends() -> None:
+    pytest.importorskip("cvxopt")
+    pytest.importorskip("osqp")
+    k_assets = 3
+    p_mat = 2.0 * np.eye(k_assets, dtype=np.float64)
+    q_vec = np.array([-0.4, -0.2, -0.1], dtype=np.float64)
+    infeasible_upper = LinearConstraints(
+        A_eq=np.ones((1, k_assets), dtype=np.float64),
+        b_eq=np.array([1.0], dtype=np.float64),
+        G_ineq=np.eye(k_assets, dtype=np.float64),
+        h_ineq=np.full(k_assets, 0.10, dtype=np.float64),
+    )
+    infeasible_box = _box_simplex_constraints(k_assets, lower=0.0, upper=0.10)
+    for bad_constraints in (infeasible_upper, infeasible_box):
+        for solver_name in ("osqp", "cvxopt"):
+            with pytest.raises(RuntimeError):
+                solve_qp(p_mat, q_vec, bad_constraints, solver=solver_name)
+
+
 def test_cvxopt_non_optimal_status_and_osqp_failure_raise_runtime_error(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    cvxopt = pytest.importorskip("cvxopt")
+    osqp = pytest.importorskip("osqp")
     constraints = _box_simplex_constraints(4, lower=0.0, upper=1.0)
     p_mat = np.eye(4, dtype=np.float64)
     q_vec = np.array([-5.0, 1.0, 2.0, 3.0], dtype=np.float64)
 
-    # Force CVXOPT to return non-optimal status dict without raising ValueError (maxiters=1)
+    # 1. Force CVXOPT to return non-optimal status dict without raising ValueError (maxiters=1)
     monkeypatch.setitem(cvxopt.solvers.options, "maxiters", 1)
     with pytest.raises(RuntimeError, match="CVXOPT failed"):
         solve_qp_cvxopt(p_mat, q_vec, constraints)
+
+    # 2. Mock OSQP returning a non-solved status structure
+    class _UnsolvedOsqpMock:
+        def setup(self, *_args: object, **_kwargs: object) -> None:
+            return None
+
+        def solve(self, raise_error: bool = False) -> object:
+            _ = raise_error
+            return SimpleNamespace(x=None, info=SimpleNamespace(status="maximum iterations reached", status_val=-2))
+
+    monkeypatch.setattr(osqp, "OSQP", _UnsolvedOsqpMock)
+    with pytest.raises(RuntimeError, match="OSQP failed with status: maximum iterations reached"):
+        solve_qp_osqp(p_mat, q_vec, constraints)
+
+    # 3. Mock OSQP raising raw C-level OSQPException inside setup/solve -> normalized to RuntimeError
+    class _RaisingOsqpMock:
+        def setup(self, *_args: object, **_kwargs: object) -> None:
+            raise osqp.OSQPException("KKT factorization failed")
+
+        def solve(self, raise_error: bool = False) -> object:
+            _ = raise_error
+            return None
+
+    monkeypatch.setattr(osqp, "OSQP", _RaisingOsqpMock)
+    with pytest.raises(RuntimeError, match="OSQP failed: KKT factorization failed"):
+        solve_qp_osqp(p_mat, q_vec, constraints)
 
 
 def test_empty_equalities_empty_inequalities_and_unconstrained_regimes() -> None:
@@ -201,6 +282,8 @@ def test_empty_equalities_empty_inequalities_and_unconstrained_regimes() -> None
     x3 = x_win[:, :k_assets]
     w_prev3 = w_prev[:k_assets] / float(np.sum(w_prev[:k_assets]))
 
+    active_solvers = _installed_qp_solvers()
+
     # 1. Inequalities only: len(b_eq) == 0, box 0 <= w_i <= 0.55
     ineq_only = LinearConstraints(
         A_eq=np.empty((0, k_assets), dtype=np.float64),
@@ -210,7 +293,7 @@ def test_empty_equalities_empty_inequalities_and_unconstrained_regimes() -> None
     )
     w_ineq_ref = solve_qp_clarabel(p_mat, q_vec, ineq_only)
     assert ineq_only.max_violation(w_ineq_ref) <= 1e-10
-    for solver_name in VALID_QP_SOLVERS:
+    for solver_name in active_solvers:
         w_cand = solve_qp(p_mat, q_vec, ineq_only, solver=solver_name)
         assert np.max(np.abs(w_cand - w_ineq_ref)) <= 1e-6
     w_l1_ineq = solve_l1_turnover_clarabel(x3, y_win, ineq_only, w_prev3, lam1=0.05)
@@ -223,12 +306,11 @@ def test_empty_equalities_empty_inequalities_and_unconstrained_regimes() -> None
         G_ineq=np.empty((0, k_assets), dtype=np.float64),
         h_ineq=np.empty((0,), dtype=np.float64),
     )
-    # Analytical KKT solution: P w + q + mu * 1 = 0, 1^T w = 1
     p_inv = np.linalg.inv(p_mat)
     ones = np.ones(k_assets, dtype=np.float64)
     mu = float((ones @ (p_inv @ q_vec) + 1.0) / (ones @ (p_inv @ ones)))
     w_eq_exact = -p_inv @ (q_vec - mu * ones)
-    for solver_name in VALID_QP_SOLVERS:
+    for solver_name in active_solvers:
         w_cand = solve_qp(p_mat, q_vec, eq_only, solver=solver_name)
         assert np.max(np.abs(w_cand - w_eq_exact)) <= 1e-6
     w_l1_eq = solve_l1_turnover_clarabel(x3, y_win, eq_only, w_prev3, lam1=0.05)
@@ -242,23 +324,49 @@ def test_empty_equalities_empty_inequalities_and_unconstrained_regimes() -> None
         h_ineq=np.empty((0,), dtype=np.float64),
     )
     w_unc_exact = -np.linalg.solve(p_mat, q_vec)
-    for solver_name in VALID_QP_SOLVERS:
+    for solver_name in active_solvers:
         w_cand = solve_qp(p_mat, q_vec, unconstrained, solver=solver_name)
         assert np.max(np.abs(w_cand - w_unc_exact)) <= 1e-6
     w_l1_unc = solve_l1_turnover_clarabel(x3, y_win, unconstrained, w_prev3, lam1=0.05)
     assert unconstrained.max_violation(w_l1_unc) <= 1e-8
 
 
-def test_asymmetric_p_matrix_symmetrized_consistently_across_backends() -> None:
+def test_p_symmetry_roundoff_accepted_while_gross_asymmetry_and_non_psd_rejected() -> None:
     constraints = _box_simplex_constraints(3, lower=0.0, upper=0.80)
-    p_asym = np.array([[3.0, 1.4, -0.2], [0.2, 2.5, 0.9], [-0.6, 0.1, 2.0]], dtype=np.float64)
-    p_sym = 0.5 * (p_asym + p_asym.T)
+    p_sym = np.array([[3.0, 0.8, -0.4], [0.8, 2.5, 0.5], [-0.4, 0.5, 2.0]], dtype=np.float64)
+    p_jitter = p_sym.copy()
+    p_jitter[0, 1] += 1e-12
     q_vec = np.array([-0.8, -0.3, -0.5], dtype=np.float64)
 
+    active_solvers = _installed_qp_solvers()
     w_sym_ref = solve_qp_clarabel(p_sym, q_vec, constraints)
-    for solver_name in VALID_QP_SOLVERS:
-        w_from_asym = solve_qp(p_asym, q_vec, constraints, solver=solver_name)
-        assert np.max(np.abs(w_from_asym - w_sym_ref)) <= 1e-6
+    for solver_name in active_solvers:
+        w_from_jitter = solve_qp(p_jitter, q_vec, constraints, solver=solver_name)
+        assert np.max(np.abs(w_from_jitter - w_sym_ref)) <= 1e-6
+
+    # Grossly asymmetric P must raise ValueError rather than silently symmetrizing
+    p_gross_asym = np.array([[3.0, 1.4, -0.2], [0.2, 2.5, 0.9], [-0.6, 0.1, 2.0]], dtype=np.float64)
+    # Negative-definite and indefinite P must raise ValueError across backends
+    p_neg_def = -2.0 * np.eye(3, dtype=np.float64)
+    p_indef = np.diag(np.array([2.0, -0.05, 1.0], dtype=np.float64))
+
+    for bad_p in (p_gross_asym, p_neg_def, p_indef):
+        for solver_name in active_solvers:
+            with pytest.raises(ValueError, match="P must be"):
+                solve_qp(bad_p, q_vec, constraints, solver=solver_name)
+
+
+def test_l1_turnover_zero_penalty_on_flat_rank_deficient_window() -> None:
+    x_win, y_win, constraints, w_prev, lam_high = _flat_rank_deficient_l1_counterexample()
+    w_zero = solve_l1_turnover_clarabel(x_win, y_win, constraints, w_prev, lam1=0.0)
+    w_high = solve_l1_turnover_clarabel(x_win, y_win, constraints, w_prev, lam1=lam_high)
+    p_qp, q_qp = build_qp_matrices(x_win, y_win)
+    w_qp_ref = solve_qp_clarabel(p_qp, q_qp, constraints)
+
+    assert constraints.max_violation(w_zero) <= 1e-8
+    assert constraints.max_violation(w_high) <= 1e-8
+    assert np.array_equal(w_zero, w_qp_ref)
+    assert float(np.sum(np.abs(w_high - w_prev))) <= float(np.sum(np.abs(w_zero - w_prev))) + 1e-9
 
 
 def test_l1_turnover_monotonicity_zero_limit_and_sparse_kink_lockin() -> None:
@@ -434,7 +542,9 @@ def _l1_monotonicity_cases(
 
 
 @given(case=_l1_monotonicity_cases())
-@settings(max_examples=30, deadline=None)
+@example(case=_flat_rank_deficient_l1_counterexample())
+@example(case=_nullspace_subnormal_l1_counterexample())
+@settings(max_examples=80, deadline=None)
 def test_hypothesis_l1_turnover_feasibility_and_monotonicity(
     case: tuple[NDArray[np.float64], NDArray[np.float64], LinearConstraints, NDArray[np.float64], float],
 ) -> None:
