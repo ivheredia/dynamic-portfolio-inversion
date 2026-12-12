@@ -2,6 +2,14 @@
 
 from __future__ import annotations
 
+from portfolio_inversion.qp_solvers import (
+    solve_l1_turnover_clarabel,
+    solve_qp,
+    solve_qp_clarabel,
+    solve_qp_cvxopt,
+    solve_qp_osqp,
+    solve_qp_scipy,
+)
 from portfolio_inversion.regularization import (
     build_gaussian_prior_matrices,
     build_qp_matrices,
@@ -30,5 +38,6 @@ __all__ = [
     "LinearConstraints", "PenaltyMetric", "QpSolverName", "WindowLossName", "WindowResult", "__version__",
     "build_gaussian_prior_matrices", "build_qp_matrices", "build_turnover_penalty_matrix",
     "compute_gaussian_prior_tensions", "compute_kish_effective_sample_size",
-    "compute_sample_weights", "psd_sqrt_factor",
+    "compute_sample_weights", "psd_sqrt_factor", "solve_l1_turnover_clarabel", "solve_qp",
+    "solve_qp_clarabel", "solve_qp_cvxopt", "solve_qp_osqp", "solve_qp_scipy",
 ]

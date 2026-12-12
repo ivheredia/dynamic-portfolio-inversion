@@ -116,4 +116,6 @@ ignore = [
 max-complexity = 12
 
 [tool.ruff.lint.per-file-ignores]
+"src/portfolio_inversion/huber_socp.py" = ["PLC0415"]
+"src/portfolio_inversion/qp_solvers.py" = ["PLC0415"]
 "tests/**" = ["PLR2004"]
