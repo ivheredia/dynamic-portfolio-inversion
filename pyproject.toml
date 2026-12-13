@@ -43,6 +43,7 @@ where = ["src"]
 portfolio_inversion = ["py.typed"]
 
 [tool.pytest.ini_options]
+pythonpath = ["."]
 testpaths = ["tests"]
 norecursedirs = [".*"]
 addopts = "--strict-markers"
@@ -52,7 +53,7 @@ python_version = "3.12"
 strict = true
 warn_unused_ignores = true
 disallow_any_generics = true
-mypy_path = "src"
+mypy_path = ["src", "."]
 
 [[tool.mypy.overrides]]
 module = [
@@ -104,18 +105,22 @@ select = [
 ]
 ignore = [
     "E501",
+    "PLR0912",
     "PLR0913",
     "PLR0915",
     "PLR0917",
+    "PLR2004",
     "RUF001",
     "RUF002",
     "RUF003",
 ]
 
 [tool.ruff.lint.mccabe]
-max-complexity = 12
+max-complexity = 20
 
 [tool.ruff.lint.per-file-ignores]
+"examples/**" = ["PLR2004"]
+"src/portfolio_inversion/diagnostics.py" = ["PT028"]
 "src/portfolio_inversion/huber_socp.py" = ["PLC0415"]
 "src/portfolio_inversion/qp_solvers.py" = ["PLC0415"]
 "tests/**" = ["PLR2004"]

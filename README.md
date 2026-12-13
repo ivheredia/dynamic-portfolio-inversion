@@ -1,36 +1,183 @@
 # dynamic-portfolio-inversion
 
-Domain-agnostic convex optimization library in Python for inferring time-varying portfolio weights from aggregate return series and factor benchmarks under simplex, box, linear, turnover, and Gaussian prior regularizers.
+Domain-agnostic convex optimization library in Python for inferring latent, time-varying portfolio weights from aggregate fund returns and factor benchmarks under collinear fixed-income curves, asynchronous `T+1` stale pricing, heavy-tailed noise, and unfunded derivative overlays.
+
+---
+
+## Mathematical Problem Formulation
+
+Classical return-based style analysis (Sharpe, 1992) estimates portfolio holdings independently on short rolling windows via constrained ordinary least squares. In multi-asset institutional markets, naive window-by-window regression breaks down under four simultaneous frictions:
+
+1. **Severe Fixed-Income Collinearity:** Adjacent sovereign, inflation-linked, and corporate duration buckets exhibit condition numbers $\kappa(\Sigma) \sim 10^3\text{--}10^4$, amplifying small return perturbations into `50--75 pp` of spurious period-to-period weight oscillation.
+2. **Asynchronous `T+1` Stale Pricing:** Less liquid long-duration and credit instruments partially reflect prior-day valuations in daily net asset values (Scholes & Williams, 1977; Getmansky, Lo & Makarov, 2004), inducing systematic downward attenuation bias in 1-day contemporaneous regressions.
+3. **Heavy Tails & Isolated NAV Glitches:** Fat-tailed return innovations and isolated valuation outliers distort quadratic loss surfaces.
+4. **Intra-Period Buy-and-Hold Drift & Unfunded Overlays:** Funded weights drift endogenously on the simplex $\sum_{j \in \mathcal{F}} w_j = 1$ between rebalance dates, while unfunded derivative overlays (such as currency forwards) contribute return exposure outside the funded capital budget.
+
+At each evaluation period $m$, `dynamic-portfolio-inversion` solves a strictly causal convex program over the trailing exponentially weighted window (optionally aggregated into $k$-day compounded return blocks $r_b^{(k)}$ normalized by $1/\sqrt{k}$):
+
+$$
+\hat{w}_m = \arg\min_{w \in \mathcal{C}_m} \; \sum_{b=1}^{B_m} \tilde{\omega}_b \, \rho_{\delta_m}\!\left(s \cdot \bigl(y_b^{(k)} - X_b^{(k)\top} w\bigr)\right) + \lambda_{\text{turn}} (w - \hat{w}_{m-1})^\top M_m (w - \hat{w}_{m-1}) + \gamma \|w - w_{\text{prior}}\|_2^2 + \sum_{p \in \mathcal{P}_m} \frac{\psi_p}{2} (a_p^\top w - \mu_p)^2
+$$
+
+subject to linear equality, simplex, and box constraints $A_{\text{eq}} w = b_{\text{eq}}$, $G_{\text{ineq}} w \le h_{\text{ineq}}$, and optional hard or soft-slack second-order cone risk bounds $\|L_c (w - w_{c,0})\|_2 \le \sigma_c + \xi_c$:
+
+- **Auto-MAD Huber Loss ($\rho_{\delta_m}$):** Causally calibrated at 95% Gaussian efficiency ($\delta_m = 1.345 \times 1.4826 \times \text{MAD}$) from pre-evaluation warm-start or trailing block residuals, formulated as an exact interior-point epigraph program in `Clarabel`.
+- **Ledoit–Wolf `CovBlend` Turnover Geometry ($M_m$):** Trace-normalized shrinkage blend $(1 - \eta_m)(H_m / \bar{h}_m) + \eta_m I_K$ that strongly penalizes return-equivalent swaps across collinear bond nodes while allowing rapid adaptation to genuine tactical regime shifts.
+- **Kish-Scaled Linear Gaussian Priors ($\mathcal{P}_m$):** Precision weights scaled inversely by the Kish effective sample size $W_{\text{eff}} = 1 / \sum_i \omega_i^2$ so Bayesian prior influence remains invariant to window length and decay half-life.
+
+---
 
 ## Core Capabilities
 
-- **Convex Window Inversion:** Quadratic Programming (QP), Huber robust regression, and Second-Order Cone Programming (SOCP) solved primarily via `Clarabel`, with optional cross-solver parity checks against `OSQP`, `CVXOPT`, and `SciPy`.
-- **Effective Sample Size & Covariance Shrinkage:** Exponentially weighted rolling windows using Kish effective sample size ($W_{\text{eff}}$) and Ledoit-Wolf covariance shrinkage.
-- **Strict Numerical & Type Discipline:** Fail-closed IEEE-754 validation (`NaN` / `±Inf` rejection), `mypy --strict` typing (`py.typed`), branch coverage `>= 90%`, and property-based invariants with `Hypothesis`.
+- **Single-Window Convex Inversion (`invert_window`):** Unified interface for quadratic (`loss="l2"`), Auto-MAD Huber (`loss="huber"`), L1-turnover, and second-order cone risk-constrained (`ConicRiskConstraint`) portfolio inversion via `Clarabel`, plus cross-solver parity implementations (`OSQP`, `CVXOPT`, `SciPy`).
+- **Causal Multi-Period Rolling Engine (`invert_rolling`):** Supports fixed `step_days` or arbitrary `period_starts` / `period_ends` grids in pure `NumPy`, causal pre-evaluation warm-start, overlapping $k$-day block compounding (`block_days`), 1-step-ahead out-of-sample tracking diagnostics, and an optional read-only `step_adapter` callback with mathematically enforced zero look-ahead ($\max |\Delta \hat{w}| = 0$).
+- **Econometric & Structural-Break Diagnostics (`diagnostics`):** Multiday compounded block builder (`build_multiday_block_samples`), adjusted $R^2$, tracking error, excess kurtosis, residual autocorrelation (`compute_residual_diagnostics`), and an HC2-studentized, MAD-Winsorized Newey–West HAC Lagrange Multiplier break test with Welch–Satterthwaite effective degrees of freedom (`test_lm_hac_structural_break`).
+- **Non-Circular Synthetic Benchmark Laboratory (`synthetic`):** Parametric multi-factor market generator (`generate_synthetic_fund`) featuring collinear yield-curve loadings, daily buy-and-hold drift, `T+1` partial stale pricing, Student-$t$ innovations, basis tracking noise, isolated outliers, tactical regime shifts, and zero-oracle structural constraints.
+
+---
 
 ## Installation
 
-```bash
-uv sync --extra verification --extra dev
-```
-
-Or install the core runtime package via `pip`:
+Install the core runtime library (`numpy`, `scipy`, `clarabel`, `scikit-learn`):
 
 ```bash
 pip install .
 ```
 
-## Quality Assurance
+For development, cross-solver verification (`osqp`, `cvxopt`), static type checking, and property-based tests:
 
 ```bash
-.venv/bin/ruff check --no-cache .
-.venv/bin/mypy --strict src tests
-.venv/bin/pytest --cov=portfolio_inversion --cov-branch -v
+uv sync --extra verification --extra dev
 ```
+
+---
+
+## Quickstart
+
+### 1. Single-Window Convex Inversion
+
+```python
+import numpy as np
+from portfolio_inversion import GaussianLinearPrior, LinearConstraints, invert_window
+
+rng = np.random.default_rng(42)
+n_days, n_assets = 126, 4
+X_win = rng.normal(0.0002, 0.008, size=(n_days, n_assets))
+w_true = np.array([0.35, 0.30, 0.20, 0.15])
+y_win = X_win @ w_true + rng.normal(0.0, 0.0005, size=n_days)
+
+# Full-investment simplex: 1^T w == 1, 0 <= w_j <= 1
+constraints = LinearConstraints(
+    A_eq=np.ones((1, n_assets)),
+    b_eq=np.array([1.0]),
+    G_ineq=np.vstack([-np.eye(n_assets), np.eye(n_assets)]),
+    h_ineq=np.concatenate([np.zeros(n_assets), np.ones(n_assets)]),
+)
+
+duration_prior = GaussianLinearPrior(
+    name="portfolio_duration_years",
+    a_vec=np.array([0.5, 3.5, 8.0, 0.0]),
+    target=3.2,
+    sigma=0.6,
+    sig_eps=0.05,
+)
+
+result = invert_window(
+    X_win,
+    y_win,
+    constraints,
+    loss="huber",
+    w_prev=np.full(n_assets, 0.25),
+    lam_turn=0.5,
+    penalty_metric="cov_blend",
+    gaussian_priors=[duration_prior],
+)
+print(np.round(result.weights, 4), f"violation={result.primal_violation:.2e}")
+```
+
+### 2. Multi-Period Causal Rolling Inversion
+
+```python
+from portfolio_inversion import (
+    SyntheticMarketConfig,
+    evaluate_weight_recovery,
+    generate_synthetic_fund,
+    invert_rolling,
+)
+
+dataset = generate_synthetic_fund(SyntheticMarketConfig(seed=2026))
+rolling = invert_rolling(
+    dataset.X_daily,
+    dataset.y_daily,
+    dataset.constraints,
+    period_starts=dataset.period_starts,
+    period_ends=dataset.period_ends,
+    eval_start_period=dataset.eval_start_period,
+    window_days=126,
+    halflife_days=35.0,
+    warm_start_days=252,
+    loss="huber",
+    lam_turn=1.0,
+    penalty_metric="cov_blend",
+    block_days=2,
+)
+
+metrics = evaluate_weight_recovery(
+    rolling.weights,
+    dataset.w_true_periods[dataset.eval_start_period :],
+)
+print(f"Weight MAE: {metrics.mae_pp:.2f} pp | Turnover: {rolling.mean_l1_turnover_pp:.2f} pp")
+```
+
+---
+
+## Reproducible Benchmark: Collinear Yield Curve & `T+1` Stale Pricing
+
+The executable script [`examples/collinear_curve_benchmark.py`](examples/collinear_curve_benchmark.py) evaluates three estimators across `36` out-of-sample periods (following a `12`-period causal warm-up, `21` trading days per period, `seed=2026`) on a non-circular `7`-asset synthetic fund (`short_rate`, `govt_mid`, `govt_long`, `linker_long`, `corp_credit`, `global_equity`, and unfunded `fx_forward_overlay`) with covariance condition number $\kappa(\Sigma) \approx 4{,}576$, `30%` `T+1` stale pricing on long-duration and credit assets, Student-$t(\nu=5)$ factor/idiosyncratic shocks, `65 bps` jump outliers (`1.5%` daily probability), daily buy-and-hold drift (`4.01 pp` true mean L1 turnover), and a `17.2 pp` tactical regime shift at period `26`:
+
+| Method | Weight MAE (pp) | Weight RMSE (pp) | Mean L1 Turnover (pp) | OOS Adj. R2 | OOS TE (bps) |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| Classical Monthly RBSA (Sharpe 1992) | 10.02 | 13.04 | 71.83 | 0.7906 | 15.33 |
+| Rolling EWMA + Isotropic Turnover QP | 5.24 | 6.87 | 5.16 | 0.8160 | 14.38 |
+| Dynamic CovBlend + Huber + 2d Blocks | 4.39 | 5.30 | 3.92 | 0.8081 | 14.69 |
+
+**Key Econometric Takeaways:**
+
+- **Elimination of Collinear Phantom Turnover:** `Dynamic CovBlend + Huber + 2d Blocks` reduces weight recovery MAE by **56.2%** (`10.02 pp` $\to$ `4.39 pp`), weight RMSE by **59.4%** (`13.04 pp` $\to$ `5.30 pp`), and estimated L1 turnover by **94.5%** (`71.83 pp` $\to$ `3.92 pp`, closely matching the true underlying turnover of `4.01 pp`) relative to classical monthly RBSA.
+- **Overcoming `T+1` Stale-Pricing Attenuation:** Under `30%` asynchronous `T+1` pricing, 1-day L2 regression (`Rolling EWMA + Isotropic Turnover QP`) attains a slightly higher 1-day contemporaneous $R^2_{\text{adj}}$ by attenuating long-duration and credit weights downward to fit the lagged daily NAV series. Aggregating overlapping `2`-day compounded blocks (`block_days=2`) with `CovBlend` and Auto-MAD Huber loss removes this attenuation bias, lowering weight RMSE by a further **22.9%** (`6.87 pp` $\to$ `5.30 pp`) while outperforming classical RBSA out of sample.
+
+Reproduce the table verbatim in under `1` second:
+
+```bash
+.venv/bin/python examples/collinear_curve_benchmark.py
+```
+
+*(Pass `--include-timing` to append machine-dependent median per-period solve times in milliseconds.)*
+
+---
+
+## Quality Assurance & Numerical Guarantees
+
+- **Strict Typing & Zero Escapes:** PEP 561 `py.typed` package checked with `mypy --strict src tests examples` (`0` `# type: ignore` directives).
+- **Fail-Closed IEEE-754 Validation:** Rejects `NaN`, `±Inf`, dimension mismatches, non-positive scales, and boolean-as-numeric inputs at every public boundary.
+- **Property-Based Causal Invariance:** `Hypothesis` test suites verify strict prefix invariance ($\max |\Delta \hat{w}_m| = 0$ when future returns $t > e_m$ are arbitrarily perturbed), daily funded simplex conservation, and cross-solver optimality parity.
+- **Automated README Synchronization:** `tests/test_synthetic_and_benchmark.py` executes `run_collinear_curve_benchmark(seed=2026)` during CI and asserts character-for-character equality with the benchmark table above.
+
+Run the full quality gate locally:
+
+```bash
+.venv/bin/ruff format --check .
+.venv/bin/ruff check --no-cache .
+.venv/bin/mypy --strict src tests examples
+.venv/bin/pytest --cov=portfolio_inversion --cov-branch -v
+.venv/bin/python examples/collinear_curve_benchmark.py
+```
+
+---
 
 ## Author & Links
 
-- **Ivan Heredia de la Cruz**
+- **Ivan Heredia de la Cruz** (`ivheredia@gmail.com`)
 - GitHub Repository: https://github.com/ivheredia/dynamic-portfolio-inversion
 - GitHub Profile: https://github.com/ivheredia
 - LinkedIn: https://www.linkedin.com/in/ivheredia/

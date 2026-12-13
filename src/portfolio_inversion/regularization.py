@@ -101,8 +101,12 @@ def _resolve_penalty_eta(
 
 
 def build_turnover_penalty_matrix(
-    H: _t.FloatArray, metric: _t.PenaltyMetric = "isotropic", eta: float | None = None,
-    *, X_win: _t.FloatArray | None = None, return_scale: float = 100.0,
+    H: _t.FloatArray,
+    metric: _t.PenaltyMetric = "isotropic",
+    eta: float | None = None,
+    *,
+    X_win: _t.FloatArray | None = None,
+    return_scale: float = 100.0,
 ) -> _t.FloatArray:
     """Build trace-normalized PSD quadratic turnover metric ``M`` from window Hessian ``H``."""
     h_arr = _t._require_matrix(H, "H", square=True)
@@ -126,11 +130,20 @@ def build_turnover_penalty_matrix(
 
 
 def _assemble_regularization_terms(
-    x_arr: _t.FloatArray, h_fit: _t.FloatArray, *, sample_w: _t.FloatArray, w_prev: _t.FloatArray | None = None,
-    lam_turn: float = 0.0, gamma_prior: float = 0.0, w_prior: _t.FloatArray | None = None,
-    penalty_metric: _t.PenaltyMetric = "isotropic", penalty_blend_eta: float | None = None,
-    penalty_sample_w: _t.FloatArray | None = None, turn_diag_weights: _t.FloatArray | None = None,
-    gaussian_priors: Sequence[_t.GaussianLinearPrior] = (), effective_sample_size: float | None = None,
+    x_arr: _t.FloatArray,
+    h_fit: _t.FloatArray,
+    *,
+    sample_w: _t.FloatArray,
+    w_prev: _t.FloatArray | None = None,
+    lam_turn: float = 0.0,
+    gamma_prior: float = 0.0,
+    w_prior: _t.FloatArray | None = None,
+    penalty_metric: _t.PenaltyMetric = "isotropic",
+    penalty_blend_eta: float | None = None,
+    penalty_sample_w: _t.FloatArray | None = None,
+    turn_diag_weights: _t.FloatArray | None = None,
+    gaussian_priors: Sequence[_t.GaussianLinearPrior] = (),
+    effective_sample_size: float | None = None,
     return_scale: float = 100.0,
 ) -> tuple[_t.FloatArray, _t.FloatArray]:
     """Assemble quadratic regularization matrices ``(P_reg, q_reg)`` shared across L2 and Huber solvers."""
@@ -146,17 +159,22 @@ def _assemble_regularization_terms(
     wp_prev = None if w_prev is None else _t._require_vector(w_prev, "w_prev", k)
     wp_prior = None if w_prior is None else _t._require_vector(w_prior, "w_prior", k)
     pw = None if penalty_sample_w is None else _normalize_sample_weights(penalty_sample_w, w_len, "penalty_sample_w")
-    td_vec = None if (td := turn_diag_weights) is None else _t._require_vector(td, "turn_diag_weights", k, pos=True)
-    p_reg, q_reg = np.zeros((k, k), dtype=np.float64), np.zeros(k, dtype=np.float64)
+    td_vec = (
+        None if turn_diag_weights is None else _t._require_vector(turn_diag_weights, "turn_diag_weights", k, pos=True)
+    )
+    p_reg = np.zeros((k, k), dtype=np.float64)
+    q_reg = np.zeros(k, dtype=np.float64)
     if lam > 0.0 and wp_prev is not None:
         xs_pen = x_arr * scale
         h_pen = h_fit if pw is None else (xs_pen * pw[:, None]).T @ xs_pen
         x_pen = x_arr if pw is None else x_arr * np.sqrt(w_len * pw)[:, None]
         m_mat = build_turnover_penalty_matrix(h_pen, penalty_metric, penalty_blend_eta, X_win=x_pen, return_scale=scale)
         if td_vec is not None:
-            scaled = (m_mat * (s_td := np.sqrt(td_vec))[:, None]) * s_td[None, :]
+            s_td = np.sqrt(td_vec)
+            scaled = (m_mat * s_td[:, None]) * s_td[None, :]
             m_mat = 0.5 * (scaled + scaled.T)
-        p_reg, q_reg = p_reg + 2.0 * lam * m_mat, q_reg - 2.0 * lam * (m_mat @ wp_prev)
+        p_reg = p_reg + 2.0 * lam * m_mat
+        q_reg = q_reg - 2.0 * lam * (m_mat @ wp_prev)
     if gam > 0.0:
         eff_prior = np.full(k, 1.0 / k, dtype=np.float64) if wp_prior is None else wp_prior
         p_reg, q_reg = p_reg + 2.0 * gam * np.eye(k), q_reg - 2.0 * gam * eff_prior
@@ -169,25 +187,52 @@ def _assemble_regularization_terms(
 
 
 def build_qp_matrices(
-    X_win: _t.FloatArray, y_win: _t.FloatArray, *, sample_w: _t.FloatArray | None = None,
-    w_prev: _t.FloatArray | None = None, lam_turn: float = 0.0, gamma_prior: float = 0.0,
-    w_prior: _t.FloatArray | None = None, penalty_metric: _t.PenaltyMetric = "isotropic",
-    penalty_blend_eta: float | None = None, penalty_sample_w: _t.FloatArray | None = None,
-    turn_diag_weights: _t.FloatArray | None = None, gaussian_priors: Sequence[_t.GaussianLinearPrior] = (),
-    effective_sample_size: float | None = None, return_scale: float = 100.0, ridge_eps: float = 1e-12,
+    X_win: _t.FloatArray,
+    y_win: _t.FloatArray,
+    *,
+    sample_w: _t.FloatArray | None = None,
+    w_prev: _t.FloatArray | None = None,
+    lam_turn: float = 0.0,
+    gamma_prior: float = 0.0,
+    w_prior: _t.FloatArray | None = None,
+    penalty_metric: _t.PenaltyMetric = "isotropic",
+    penalty_blend_eta: float | None = None,
+    penalty_sample_w: _t.FloatArray | None = None,
+    turn_diag_weights: _t.FloatArray | None = None,
+    gaussian_priors: Sequence[_t.GaussianLinearPrior] = (),
+    effective_sample_size: float | None = None,
+    return_scale: float = 100.0,
+    ridge_eps: float = 1e-12,
 ) -> tuple[_t.FloatArray, _t.FloatArray]:
     """Assemble percentage-scaled canonical QP matrices ``(P, q)`` for ``0.5 w^T P w + q^T w``."""
-    w_len, k_assets = (x_arr := _t._require_matrix(X_win, "X_win")).shape
-    y_arr, ridge_val = _t._require_vector(y_win, "y_win", w_len), _t._require_scalar(ridge_eps, "ridge_eps", 0.0)
+    x_arr = _t._require_matrix(X_win, "X_win")
+    w_len, k_assets = x_arr.shape
+    y_arr = _t._require_vector(y_win, "y_win", w_len)
+    ridge_val = _t._require_scalar(ridge_eps, "ridge_eps", 0.0)
     scale = _t._require_scalar(return_scale, "return_scale", 0.0, strict=True)
     sw = compute_sample_weights(w_len) if sample_w is None else _normalize_sample_weights(sample_w, w_len, "sample_w")
-    xw, yw, scale_sq = x_arr * np.sqrt(sw)[:, None], y_arr * np.sqrt(sw), scale**2
+    sqrt_sw = np.sqrt(sw)
+    xw = x_arr * sqrt_sw[:, None]
+    yw = y_arr * sqrt_sw
+    scale_sq = scale**2
     h_fit = scale_sq * (xw.T @ xw)
     p_reg, q_reg = _assemble_regularization_terms(
-        x_arr, h_fit, sample_w=sw, w_prev=w_prev, lam_turn=lam_turn, gamma_prior=gamma_prior, w_prior=w_prior,
-        penalty_metric=penalty_metric, penalty_blend_eta=penalty_blend_eta, penalty_sample_w=penalty_sample_w,
-        turn_diag_weights=turn_diag_weights, gaussian_priors=gaussian_priors,
-        effective_sample_size=effective_sample_size, return_scale=scale,
+        x_arr,
+        h_fit,
+        sample_w=sw,
+        w_prev=w_prev,
+        lam_turn=lam_turn,
+        gamma_prior=gamma_prior,
+        w_prior=w_prior,
+        penalty_metric=penalty_metric,
+        penalty_blend_eta=penalty_blend_eta,
+        penalty_sample_w=penalty_sample_w,
+        turn_diag_weights=turn_diag_weights,
+        gaussian_priors=gaussian_priors,
+        effective_sample_size=effective_sample_size,
+        return_scale=scale,
     )
-    p_sym = 0.5 * ((p_mat := 2.0 * h_fit + p_reg) + p_mat.T) + ridge_val * np.eye(k_assets, dtype=np.float64)
-    return np.asarray(p_sym, dtype=np.float64), np.asarray(-2.0 * scale_sq * (xw.T @ yw) + q_reg, dtype=np.float64)
+    p_mat = 2.0 * h_fit + p_reg
+    p_sym = 0.5 * (p_mat + p_mat.T) + ridge_val * np.eye(k_assets, dtype=np.float64)
+    q_vec = -2.0 * scale_sq * (xw.T @ yw) + q_reg
+    return np.asarray(p_sym, dtype=np.float64), np.asarray(q_vec, dtype=np.float64)

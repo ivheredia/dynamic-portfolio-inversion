@@ -67,9 +67,9 @@ def _collinear_synthetic_window() -> tuple[NDArray[np.float64], NDArray[np.float
     return x_win, y_win, w_prev
 
 
-def _flat_rank_deficient_l1_counterexample() -> (
-    tuple[NDArray[np.float64], NDArray[np.float64], LinearConstraints, NDArray[np.float64], float]
-):
+def _flat_rank_deficient_l1_counterexample() -> tuple[
+    NDArray[np.float64], NDArray[np.float64], LinearConstraints, NDArray[np.float64], float
+]:
     x_win = np.zeros((12, 2), dtype=np.float64)
     x_win[:2, 0] = 0.02734375
     y_win = np.zeros(12, dtype=np.float64)
@@ -77,9 +77,9 @@ def _flat_rank_deficient_l1_counterexample() -> (
     return x_win, y_win, _box_simplex_constraints(2, 0.0, 1.0), w_prev, 0.25
 
 
-def _nullspace_subnormal_l1_counterexample() -> (
-    tuple[NDArray[np.float64], NDArray[np.float64], LinearConstraints, NDArray[np.float64], float]
-):
+def _nullspace_subnormal_l1_counterexample() -> tuple[
+    NDArray[np.float64], NDArray[np.float64], LinearConstraints, NDArray[np.float64], float
+]:
     x_win = np.zeros((12, 4), dtype=np.float64)
     x_win[0, 0] = 0.015625
     x_win[1, 1] = -0.015625
