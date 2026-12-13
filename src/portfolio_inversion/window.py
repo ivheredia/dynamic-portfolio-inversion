@@ -66,16 +66,13 @@ def invert_window(
     if not isinstance(constraints, _t.LinearConstraints):
         raise ValueError("constraints must be a LinearConstraints instance.")
     k = constraints.n_assets
-    w_len = (x_arr := _t._require_matrix(X_win, "X_win", cols=k)).shape[0]
-    y_arr, scale = (
-        _t._require_vector(y_win, "y_win", w_len),
-        _t._require_scalar(return_scale, "return_scale", 0.0, strict=True),
-    )
-    lam, lam1, gam = (
-        _t._require_scalar(lam_turn, "lam_turn", 0.0),
-        _t._require_scalar(l1_turnover, "l1_turnover", 0.0),
-        _t._require_scalar(gamma_prior, "gamma_prior", 0.0),
-    )
+    x_arr = _t._require_matrix(X_win, "X_win", cols=k)
+    w_len = int(x_arr.shape[0])
+    y_arr = _t._require_vector(y_win, "y_win", w_len)
+    scale = _t._require_scalar(return_scale, "return_scale", 0.0, strict=True)
+    lam = _t._require_scalar(lam_turn, "lam_turn", 0.0)
+    lam1 = _t._require_scalar(l1_turnover, "l1_turnover", 0.0)
+    gam = _t._require_scalar(gamma_prior, "gamma_prior", 0.0)
     quad_extra = (
         lam > 0.0
         or bool(gaussian_priors)

@@ -228,6 +228,8 @@ def test_synthetic_and_weight_recovery_validation_errors() -> None:
         evaluate_weight_recovery(np.ones(3), np.ones(3))
     with pytest.raises(ValueError, match="mae_pp"):
         WeightRecoveryMetrics(-0.1, 0.0, 0.0, 0.0, 0.0)
+    with pytest.raises(ValueError, match="rows"):
+        format_markdown_table([])
 
 
 def test_benchmark_empirical_superiority_over_sharpe_and_exact_readme_sync() -> None:

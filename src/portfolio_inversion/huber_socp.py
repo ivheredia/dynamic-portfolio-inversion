@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Final
 
 import clarabel
@@ -17,10 +18,35 @@ from portfolio_inversion import types as _t
 
 HUBER_GAUSSIAN_95_EFFICIENCY_K: Final[float] = 1.345
 NORMAL_CONSISTENT_MAD_FACTOR: Final[float] = 1.4826
-_HUBER_FLOOR, _RIDGE_EPS, _CONIC_TOL, _HUBER_SOCP_TOL = 1e-4, 1e-12, 1e-10, 1e-9
-_ALMOST_FEAS_TOL, _BIND_DUAL_TOL, _BIND_PRIM_TOL = 1e-6, 1e-6, 1e-5
-_CVXOPT_TOLS, _SCIPY_TOLS = (1e-10, 1e-8), (1e-12, 1e-10, 1e-8)
-_SCIPY_MAXITER, _SCIPY_FEAS_GUARD, _SMOOTH_EPS, _SLACK_PAD = 1000, 1e-4, 1e-16, 0.5
+_HUBER_FLOOR: Final[float] = 1e-4
+_RIDGE_EPS: Final[float] = 1e-12
+_CONIC_TOL: Final[float] = 1e-10
+_HUBER_SOCP_TOL: Final[float] = 1e-9
+_ALMOST_FEAS_TOL: Final[float] = 1e-6
+_BIND_DUAL_TOL: Final[float] = 1e-6
+_BIND_PRIM_TOL: Final[float] = 1e-5
+_CVXOPT_TOLS: Final[tuple[float, float]] = (1e-10, 1e-8)
+_SCIPY_TOLS: Final[tuple[float, float, float]] = (1e-12, 1e-10, 1e-8)
+_SCIPY_MAXITER: Final[int] = 1000
+_SCIPY_FEAS_GUARD: Final[float] = 1e-4
+_SMOOTH_EPS: Final[float] = 1e-16
+_SLACK_PAD: Final[float] = 0.5
+_HUBER_EPIGRAPH_BLOCKS: Final[int] = 3
+
+
+@dataclass(frozen=True, slots=True)
+class _PreparedSocpProblem:
+    p_sym: _t.FloatArray
+    q_arr: _t.FloatArray
+    scale: float
+    soft_map: dict[int, int]
+    p_full: _t.FloatArray
+    q_full: _t.FloatArray
+    g_lin: _t.FloatArray
+    h_lin: _t.FloatArray
+    soc_mats: list[_t.FloatArray]
+    soc_rhs: list[_t.FloatArray]
+    soc_dims: list[int]
 
 
 def resolve_huber_delta(
@@ -32,12 +58,11 @@ def resolve_huber_delta(
     return_scale: float = 100.0,
 ) -> _t.FloatArray:
     """Resolve positive per-observation Huber thresholds in percentage units (Auto-MAD when ``None``)."""
-    w_len, k_assets = (x_arr := _t._require_matrix(X_win, "X_win")).shape
-    y_arr, w_arr, scale = (
-        _t._require_vector(y_win, "y_win", w_len),
-        _t._require_vector(w_init, "w_init", k_assets),
-        _t._require_scalar(return_scale, "return_scale", 0.0, strict=True),
-    )
+    x_arr = _t._require_matrix(X_win, "X_win")
+    w_len, k_assets = x_arr.shape
+    y_arr = _t._require_vector(y_win, "y_win", w_len)
+    w_arr = _t._require_vector(w_init, "w_init", k_assets)
+    scale = _t._require_scalar(return_scale, "return_scale", 0.0, strict=True)
     if delta_pct is None:
         res_pct = (y_arr - x_arr @ w_arr) * scale
         mad = float(np.median(np.abs(res_pct - float(np.median(res_pct)))))
@@ -46,7 +71,8 @@ def resolve_huber_delta(
         )
     if isinstance(delta_pct, (bool, np.bool_)):
         raise ValueError("delta_pct must be a positive real scalar or 1D array, not bool.")
-    if isinstance(delta_pct, (int, float, np.integer, np.floating)) or (raw := np.asarray(delta_pct)).ndim == 0:
+    raw = np.asarray(delta_pct)
+    if isinstance(delta_pct, (int, float, np.integer, np.floating)) or raw.ndim == 0:
         val = float(delta_pct) if isinstance(delta_pct, (int, float, np.integer, np.floating)) else float(raw)
         return np.full(w_len, _t._require_scalar(val, "delta_pct", 0.0, strict=True))
     return _t._require_vector(raw, "delta_pct", w_len, pos=True, copy=True)
@@ -60,11 +86,21 @@ def _validate_cones(cones: Sequence[_t.ConicRiskConstraint], n_assets: int) -> d
 
 
 def _build_soc_blocks(
-    cones: Sequence[_t.ConicRiskConstraint], soft_map: dict[int, int], k: int, s_off: int, n_vars: int, scale: float
+    *,
+    cones: Sequence[_t.ConicRiskConstraint],
+    soft_map: dict[int, int],
+    k: int,
+    s_off: int,
+    n_vars: int,
+    scale: float,
 ) -> tuple[list[_t.FloatArray], list[_t.FloatArray], list[int]]:
-    mats, rhs_list, dims = [], [], []
+    mats: list[_t.FloatArray] = []
+    rhs_list: list[_t.FloatArray] = []
+    dims: list[int] = []
     for c_idx, cone in enumerate(cones):
-        l_s, cap_s, a_top = cone.L_factor * scale, float(cone.sigma_cap) * scale, np.zeros((1, n_vars))
+        l_s = cone.L_factor * scale
+        cap_s = float(cone.sigma_cap) * scale
+        a_top = np.zeros((1, n_vars))
         if c_idx in soft_map:
             a_top[0, s_off + soft_map[c_idx]] = -1.0
         mats.append(np.vstack([a_top, np.hstack([-l_s, np.zeros((l_s.shape[0], n_vars - k))])]))
@@ -81,44 +117,47 @@ def _prepare_socp_problem(
     cons: _t.LinearConstraints,
     cones: Sequence[_t.ConicRiskConstraint],
     return_scale: float,
-) -> tuple[
-    _t.FloatArray,
-    _t.FloatArray,
-    float,
-    dict[int, int],
-    _t.FloatArray,
-    _t.FloatArray,
-    _t.FloatArray,
-    _t.FloatArray,
-    list[_t.FloatArray],
-    list[_t.FloatArray],
-    list[int],
-]:
+) -> _PreparedSocpProblem:
     p_sym, q_arr = _qp._validate_qp_inputs(P, q, cons)
-    scale, soft_map = (
-        _t._require_scalar(return_scale, "return_scale", 0.0, strict=True),
-        _validate_cones(cones, len(q_arr)),
-    )
-    k, n_soft, n_in = len(q_arr), len(soft_map), len(cons.h_ineq)
-    p_full, q_full = np.zeros((k + n_soft, k + n_soft)), np.zeros(k + n_soft)
-    p_full[:k, :k], q_full[:k] = p_sym, q_arr
+    scale = _t._require_scalar(return_scale, "return_scale", 0.0, strict=True)
+    soft_map = _validate_cones(cones, len(q_arr))
+    k = len(q_arr)
+    n_soft = len(soft_map)
+    n_in = len(cons.h_ineq)
+    p_full = np.zeros((k + n_soft, k + n_soft))
+    q_full = np.zeros(k + n_soft)
+    p_full[:k, :k] = p_sym
+    q_full[:k] = q_arr
     for c_idx, s_idx in soft_map.items():
-        p_full[k + s_idx, k + s_idx] = q_full[k + s_idx] = float(cones[c_idx].soft_slack_penalty or 0.0)
+        slack_pen = float(cones[c_idx].soft_slack_penalty or 0.0)
+        p_full[k + s_idx, k + s_idx] = slack_pen
+        q_full[k + s_idx] = slack_pen
     g_p = ([np.hstack([cons.G_ineq, np.zeros((n_in, n_soft))])] if n_in else []) + (
         [np.hstack([np.zeros((n_soft, k)), -np.eye(n_soft)])] if n_soft else []
     )
     h_p = ([cons.h_ineq] if n_in else []) + ([np.zeros(n_soft)] if n_soft else [])
-    g_lin, h_lin = (np.vstack(g_p) if g_p else np.zeros((0, k + n_soft))), (np.concatenate(h_p) if h_p else np.zeros(0))
-    return (
-        p_sym,
-        q_arr,
-        scale,
-        soft_map,
-        p_full,
-        q_full,
-        g_lin,
-        h_lin,
-        *_build_soc_blocks(cones, soft_map, k, k, k + n_soft, scale),
+    g_lin = np.vstack(g_p) if g_p else np.zeros((0, k + n_soft))
+    h_lin = np.concatenate(h_p) if h_p else np.zeros(0)
+    soc_mats, soc_rhs, soc_dims = _build_soc_blocks(
+        cones=cones,
+        soft_map=soft_map,
+        k=k,
+        s_off=k,
+        n_vars=k + n_soft,
+        scale=scale,
+    )
+    return _PreparedSocpProblem(
+        p_sym=p_sym,
+        q_arr=q_arr,
+        scale=scale,
+        soft_map=soft_map,
+        p_full=p_full,
+        q_full=q_full,
+        g_lin=g_lin,
+        h_lin=h_lin,
+        soc_mats=soc_mats,
+        soc_rhs=soc_rhs,
+        soc_dims=soc_dims,
     )
 
 
@@ -150,16 +189,22 @@ def _primal_socp_diag(
     comp_res: float = 0.0,
 ) -> tuple[_t.FloatArray, _t.ConicDiagnostics]:
     bind_cnt = sum(int(c.risk_value(w_sol) >= c.sigma_cap - _BIND_PRIM_TOL) for c in cones)
-    max_viol, max_slk = (
-        float(max((c.violation(w_sol) for c in cones), default=0.0)),
-        (float(np.max(np.maximum(0.0, slacks))) if len(slacks) else 0.0),
+    max_viol = float(max((c.violation(w_sol) for c in cones), default=0.0))
+    max_slk = float(np.max(np.maximum(0.0, slacks))) if len(slacks) else 0.0
+    diag = _t.ConicDiagnostics(
+        status="Solved",
+        solve_ms=float((time.perf_counter() - t0) * 1e3),
+        max_cone_violation=max_viol,
+        max_slack_pct=max_slk,
+        binding_count=bind_cnt,
+        dual_z_norm=0.0,
+        complementarity_residual=comp_res,
     )
-    return w_sol, _t.ConicDiagnostics(
-        "Solved", float((time.perf_counter() - t0) * 1e3), max_viol, max_slk, bind_cnt, 0.0, comp_res
-    )
+    return w_sol, diag
 
 
 def _solve_clarabel_socp(
+    *,
     p_sp: _sp.csc_matrix,
     q_full: _t.FloatArray,
     a_blocks: list[_sp.csc_matrix],
@@ -169,7 +214,6 @@ def _solve_clarabel_socp(
     cons: _t.LinearConstraints,
     cones: Sequence[_t.ConicRiskConstraint],
     soft_map: dict[int, int],
-    *,
     k: int,
     s_off: int,
     lin_rows: int,
@@ -178,53 +222,55 @@ def _solve_clarabel_socp(
     t0: float,
     label: str,
 ) -> tuple[_t.FloatArray, _t.ConicDiagnostics]:
-    res = clarabel.DefaultSolver(
-        p_sp,
-        q_full,
-        _sp.vstack(a_blocks, format="csc"),
-        np.concatenate(b_blocks),
-        cones_cl,
-        _qp._clarabel_settings(tol),
-    ).solve()
-    elapsed_ms, status_str = float((time.perf_counter() - t0) * 1e3), str(res.status)
+    solver = clarabel.DefaultSolver(
+        P=p_sp,
+        q=q_full,
+        A=_sp.vstack(a_blocks, format="csc"),
+        b=np.concatenate(b_blocks),
+        cones=cones_cl,
+        settings=_qp._clarabel_settings(tol),
+    )
+    res = solver.solve()
+    elapsed_ms = float((time.perf_counter() - t0) * 1e3)
+    status_str = str(res.status)
     if status_str not in ("Solved", "AlmostSolved"):
         raise RuntimeError(f"Clarabel {label} failed with status: {status_str}")
     x_sol = np.asarray(res.x, dtype=np.float64).ravel()
-    w_sol, slacks = (
-        np.asarray(x_sol[:k], dtype=np.float64),
-        (x_sol[s_off : s_off + len(soft_map)] if soft_map else np.zeros(0)),
-    )
+    w_sol = np.asarray(x_sol[:k], dtype=np.float64)
+    slacks = x_sol[s_off : s_off + len(soft_map)] if soft_map else np.zeros(0)
     eff_v = _eff_cone_viol(w_sol, slacks, cones, soft_map, scale)
     if status_str == "AlmostSolved" and (cons.max_violation(w_sol) > _ALMOST_FEAS_TOL or eff_v > _ALMOST_FEAS_TOL):
         raise RuntimeError(f"Clarabel {label} AlmostSolved exceeded feasibility tolerance ({eff_v:.2e}).")
-    s_all, z_all, off, comp_res, dual_sq, bind_cnt = (
-        np.asarray(res.s, dtype=np.float64).ravel(),
-        np.asarray(res.z, dtype=np.float64).ravel(),
-        lin_rows,
-        0.0,
-        0.0,
-        0,
-    )
+    s_all = np.asarray(res.s, dtype=np.float64).ravel()
+    z_all = np.asarray(res.z, dtype=np.float64).ravel()
+    off = lin_rows
+    comp_res = 0.0
+    dual_sq = 0.0
+    bind_cnt = 0
     for dim_c, cone in zip(soc_dims, cones, strict=True):
-        s_b, z_b = s_all[off : off + dim_c], z_all[off : off + dim_c]
-        off, comp_res, dual_sq = (
-            off + dim_c,
-            max(comp_res, float(abs(np.dot(s_b, z_b)))),
-            dual_sq + float(np.dot(z_b, z_b)),
-        )
+        s_b = s_all[off : off + dim_c]
+        z_b = z_all[off : off + dim_c]
+        off += dim_c
+        comp_res = max(comp_res, float(abs(np.dot(s_b, z_b))))
+        dual_sq += float(np.dot(z_b, z_b))
         bind_cnt += int(
             float(z_b[0]) > _BIND_DUAL_TOL
             or (
                 cone.soft_slack_penalty is None and abs(float(s_b[0]) - float(np.linalg.norm(s_b[1:]))) < _BIND_PRIM_TOL
             )
         )
-    max_viol, max_slk = (
-        float(max((c.violation(w_sol) for c in cones), default=0.0)),
-        (float(np.max(np.maximum(0.0, slacks))) if len(slacks) else 0.0),
+    max_viol = float(max((c.violation(w_sol) for c in cones), default=0.0))
+    max_slk = float(np.max(np.maximum(0.0, slacks))) if len(slacks) else 0.0
+    diag = _t.ConicDiagnostics(
+        status=status_str,
+        solve_ms=elapsed_ms,
+        max_cone_violation=max_viol,
+        max_slack_pct=max_slk,
+        binding_count=bind_cnt,
+        dual_z_norm=float(np.sqrt(dual_sq)),
+        complementarity_residual=comp_res,
     )
-    return w_sol, _t.ConicDiagnostics(
-        status_str, elapsed_ms, max_viol, max_slk, bind_cnt, float(np.sqrt(dual_sq)), comp_res
-    )
+    return w_sol, diag
 
 
 def solve_socp_clarabel(
@@ -237,40 +283,45 @@ def solve_socp_clarabel(
 ) -> tuple[_t.FloatArray, _t.ConicDiagnostics]:
     """Solve canonical QP with native Clarabel second-order cone risk constraints (hard or soft-slack)."""
     t0 = time.perf_counter()
-    p_sym, q_arr, scale, soft_map, p_full, q_full, g_lin, h_lin, soc_m, soc_r, soc_d = _prepare_socp_problem(
-        P, q, constraints, conic_constraints, return_scale
-    )
+    prep = _prepare_socp_problem(P, q, constraints, conic_constraints, return_scale)
     if not conic_constraints:
-        return _qp.solve_qp_clarabel(p_sym, q_arr, constraints), _t.ConicDiagnostics(
-            "Solved", float((time.perf_counter() - t0) * 1e3), 0.0, 0.0, 0
+        empty_diag = _t.ConicDiagnostics(
+            status="Solved",
+            solve_ms=float((time.perf_counter() - t0) * 1e3),
+            max_cone_violation=0.0,
+            max_slack_pct=0.0,
+            binding_count=0,
         )
-    k, n_soft, n_eq = len(q_arr), len(soft_map), len(constraints.b_eq)
+        return _qp.solve_qp_clarabel(prep.p_sym, prep.q_arr, constraints), empty_diag
+    k = len(prep.q_arr)
+    n_soft = len(prep.soft_map)
+    n_eq = len(constraints.b_eq)
     eq_a = (
         [_sp.hstack([_sp.csc_matrix(constraints.A_eq), _sp.csc_matrix((n_eq, n_soft))], format="csc")] if n_eq else []
     )
-    a_blks, b_blks = (
-        eq_a + ([_sp.csc_matrix(g_lin)] if len(h_lin) else []) + [_sp.csc_matrix(m) for m in soc_m],
-        ([constraints.b_eq] if n_eq else []) + ([h_lin] if len(h_lin) else []) + soc_r,
+    a_blks = (
+        eq_a + ([_sp.csc_matrix(prep.g_lin)] if len(prep.h_lin) else []) + [_sp.csc_matrix(m) for m in prep.soc_mats]
     )
+    b_blks = ([constraints.b_eq] if n_eq else []) + ([prep.h_lin] if len(prep.h_lin) else []) + prep.soc_rhs
     cones: list[object] = (
         ([clarabel.ZeroConeT(n_eq)] if n_eq else [])
-        + ([clarabel.NonnegativeConeT(len(h_lin))] if len(h_lin) else [])
-        + [clarabel.SecondOrderConeT(d) for d in soc_d]
+        + ([clarabel.NonnegativeConeT(len(prep.h_lin))] if len(prep.h_lin) else [])
+        + [clarabel.SecondOrderConeT(d) for d in prep.soc_dims]
     )
     return _solve_clarabel_socp(
-        _sp.csc_matrix(np.triu(p_full)),
-        q_full,
-        a_blks,
-        b_blks,
-        cones,
-        soc_d,
-        constraints,
-        conic_constraints,
-        soft_map,
+        p_sp=_sp.csc_matrix(np.triu(prep.p_full)),
+        q_full=prep.q_full,
+        a_blocks=a_blks,
+        b_blocks=b_blks,
+        cones_cl=cones,
+        soc_dims=prep.soc_dims,
+        cons=constraints,
+        cones=conic_constraints,
+        soft_map=prep.soft_map,
         k=k,
         s_off=k,
-        lin_rows=n_eq + len(h_lin),
-        scale=scale,
+        lin_rows=n_eq + len(prep.h_lin),
+        scale=prep.scale,
         tol=_CONIC_TOL,
         t0=t0,
         label="SOCP",
@@ -287,36 +338,44 @@ def solve_socp_cvxopt(
 ) -> tuple[_t.FloatArray, _t.ConicDiagnostics]:
     """Solve canonical QP with second-order cone constraints via ``cvxopt.solvers.coneqp`` verification backend."""
     t0 = time.perf_counter()
-    p_sym, q_arr, _, soft_map, p_full, q_full, g_lin, h_lin, soc_m, soc_r, q_dims = _prepare_socp_problem(
-        P, q, constraints, conic_constraints, return_scale
-    )
+    prep = _prepare_socp_problem(P, q, constraints, conic_constraints, return_scale)
     try:
         import cvxopt
     except ImportError as exc:
         raise ImportError(f"Optional backend 'cvxopt' missing; run `{_qp._VERIFICATION_INSTALL_HINT}`.") from exc
     if not conic_constraints:
-        return _qp.solve_qp_cvxopt(p_sym, q_arr, constraints), _t.ConicDiagnostics(
-            "Solved", float((time.perf_counter() - t0) * 1e3), 0.0, 0.0, 0
+        empty_diag = _t.ConicDiagnostics(
+            status="Solved",
+            solve_ms=float((time.perf_counter() - t0) * 1e3),
+            max_cone_violation=0.0,
+            max_slack_pct=0.0,
+            binding_count=0,
         )
-    k, n_soft, n_eq = len(q_arr), len(soft_map), len(constraints.b_eq)
-    g_all, h_all = np.vstack([g_lin, *soc_m]), np.concatenate([h_lin, *soc_r])
+        return _qp.solve_qp_cvxopt(prep.p_sym, prep.q_arr, constraints), empty_diag
+    k = len(prep.q_arr)
+    n_soft = len(prep.soft_map)
+    n_eq = len(constraints.b_eq)
+    g_all = np.vstack([prep.g_lin, *prep.soc_mats])
+    h_all = np.concatenate([prep.h_lin, *prep.soc_rhs])
     a_arg, b_arg = (
         (cvxopt.matrix(np.hstack([constraints.A_eq, np.zeros((n_eq, n_soft))])), cvxopt.matrix(constraints.b_eq))
         if n_eq
         else (None, None)
     )
-    dims, prev_opts, sol = {"l": len(h_lin), "q": q_dims, "s": []}, dict(cvxopt.solvers.options), None
+    dims = {"l": len(prep.h_lin), "q": prep.soc_dims, "s": []}
+    prev_opts = dict(cvxopt.solvers.options)
+    sol = None
     try:
         for tol in _CVXOPT_TOLS:
             cvxopt.solvers.options.update({"show_progress": False, "abstol": tol, "reltol": tol, "feastol": tol})
             sol = cvxopt.solvers.coneqp(
-                cvxopt.matrix(p_full),
-                cvxopt.matrix(q_full),
-                cvxopt.matrix(g_all),
-                cvxopt.matrix(h_all),
-                dims,
-                a_arg,
-                b_arg,
+                P=cvxopt.matrix(prep.p_full),
+                q=cvxopt.matrix(prep.q_full),
+                G=cvxopt.matrix(g_all),
+                h=cvxopt.matrix(h_all),
+                dims=dims,
+                A=a_arg,
+                b=b_arg,
             )
             if sol["status"] == "optimal":
                 break
@@ -327,7 +386,8 @@ def solve_socp_cvxopt(
         cvxopt.solvers.options.update(prev_opts)
     if sol is None or sol["status"] != "optimal":
         raise RuntimeError(f"CVXOPT coneqp failed with status: {None if sol is None else sol['status']}")
-    x_sol, gap_val = np.asarray(sol["x"], dtype=np.float64).ravel(), sol.get("gap")
+    x_sol = np.asarray(sol["x"], dtype=np.float64).ravel()
+    gap_val = sol.get("gap")
     return _primal_socp_diag(
         np.asarray(x_sol[:k], dtype=np.float64),
         x_sol[k:] if n_soft else np.zeros(0),
@@ -338,24 +398,28 @@ def solve_socp_cvxopt(
 
 
 def _scipy_cone_dict(
-    l_s: _t.FloatArray, cap_s: float, w_c: _t.FloatArray, s_col: int | None, k: int, n_vars: int
+    *,
+    l_s: _t.FloatArray,
+    cap_s: float,
+    w_c: _t.FloatArray,
+    s_col: int | None,
+    k: int,
+    n_vars: int,
 ) -> dict[str, object]:
+    def _fun(x: _t.FloatArray) -> float:
+        diff = l_s @ (x[:k] - w_c)
+        slack_term = float(x[s_col]) if s_col is not None else 0.0
+        return float(cap_s + slack_term - float(np.sqrt(np.dot(diff, diff) + _SMOOTH_EPS)))
+
     def _jac(x: _t.FloatArray) -> _t.FloatArray:
-        grad, diff = np.zeros(n_vars), l_s @ (x[:k] - w_c)
+        grad = np.zeros(n_vars)
+        diff = l_s @ (x[:k] - w_c)
         grad[:k] = -(l_s.T @ diff) / float(np.sqrt(np.dot(diff, diff) + _SMOOTH_EPS))
         if s_col is not None:
             grad[s_col] = 1.0
         return grad
 
-    return {
-        "type": "ineq",
-        "fun": lambda x: float(
-            cap_s
-            + (float(x[s_col]) if s_col is not None else 0.0)
-            - float(np.sqrt(np.dot(d := l_s @ (x[:k] - w_c), d) + _SMOOTH_EPS))
-        ),
-        "jac": _jac,
-    }
+    return {"type": "ineq", "fun": _fun, "jac": _jac}
 
 
 def solve_socp_scipy_reference(
@@ -368,10 +432,11 @@ def solve_socp_scipy_reference(
 ) -> tuple[_t.FloatArray, _t.ConicDiagnostics]:
     """Solve canonical QP with second-order cone constraints via nonlinear SciPy SLSQP reference baseline."""
     t0 = time.perf_counter()
-    _, q_arr, scale, soft_map, p_full, q_full, g_lin, h_lin, _, _, _ = _prepare_socp_problem(
-        P, q, constraints, conic_constraints, return_scale
-    )
-    k, n_soft, n_eq, n_in = len(q_arr), len(soft_map), len(constraints.b_eq), len(constraints.h_ineq)
+    prep = _prepare_socp_problem(P, q, constraints, conic_constraints, return_scale)
+    k = len(prep.q_arr)
+    n_soft = len(prep.soft_map)
+    n_eq = len(constraints.b_eq)
+    n_in = len(constraints.h_ineq)
     lp = linprog(
         np.zeros(k),
         A_ub=constraints.G_ineq if n_in else None,
@@ -389,43 +454,46 @@ def solve_socp_scipy_reference(
         [
             max(
                 _SLACK_PAD,
-                float((conic_constraints[i].risk_value(w0) - conic_constraints[i].sigma_cap) * scale + _SLACK_PAD),
+                float((conic_constraints[i].risk_value(w0) - conic_constraints[i].sigma_cap) * prep.scale + _SLACK_PAD),
             )
-            for i in sorted(soft_map, key=lambda idx: soft_map[idx])
+            for i in sorted(prep.soft_map, key=lambda idx: prep.soft_map[idx])
         ]
     )
-    x0, a_eq_p = (np.concatenate([w0, s0]) if n_soft else w0), np.hstack([constraints.A_eq, np.zeros((n_eq, n_soft))])
+    x0 = np.concatenate([w0, s0]) if n_soft else w0
+    a_eq_p = np.hstack([constraints.A_eq, np.zeros((n_eq, n_soft))])
     cons: list[dict[str, object]] = (
         ([{"type": "eq", "fun": lambda x: a_eq_p @ x - constraints.b_eq, "jac": lambda _x: a_eq_p}] if n_eq else [])
-        + ([{"type": "ineq", "fun": lambda x: h_lin - g_lin @ x, "jac": lambda _x: -g_lin}] if len(h_lin) else [])
+        + (
+            [{"type": "ineq", "fun": lambda x: prep.h_lin - prep.g_lin @ x, "jac": lambda _x: -prep.g_lin}]
+            if len(prep.h_lin)
+            else []
+        )
         + [
             _scipy_cone_dict(
-                c.L_factor * scale,
-                float(c.sigma_cap) * scale,
-                np.zeros(k) if c.w_center is None else c.w_center,
-                k + soft_map[i] if i in soft_map else None,
-                k,
-                k + n_soft,
+                l_s=c.L_factor * prep.scale,
+                cap_s=float(c.sigma_cap) * prep.scale,
+                w_c=np.zeros(k) if c.w_center is None else c.w_center,
+                s_col=k + prep.soft_map[i] if i in prep.soft_map else None,
+                k=k,
+                n_vars=k + n_soft,
             )
             for i, c in enumerate(conic_constraints)
         ]
     )
-    obj_s, res = (
-        float(
-            max(
-                1.0,
-                float(np.max(np.abs(np.diag(p_full)))),
-                float(np.max(np.abs(q_full))),
-                abs(0.5 * float(x0 @ p_full @ x0) + float(q_full @ x0)),
-            )
-        ),
-        None,
+    obj_s = float(
+        max(
+            1.0,
+            float(np.max(np.abs(np.diag(prep.p_full)))),
+            float(np.max(np.abs(prep.q_full))),
+            abs(0.5 * float(x0 @ prep.p_full @ x0) + float(prep.q_full @ x0)),
+        )
     )
+    res = None
     for ftol in _SCIPY_TOLS:
         res = minimize(
-            lambda x: (0.5 * float(x @ p_full @ x) + float(q_full @ x)) / obj_s,
+            lambda x: (0.5 * float(x @ prep.p_full @ x) + float(prep.q_full @ x)) / obj_s,
             x0,
-            jac=lambda x: (p_full @ x + q_full) / obj_s,
+            jac=lambda x: (prep.p_full @ x + prep.q_full) / obj_s,
             method="SLSQP",
             constraints=cons,
             options={"ftol": ftol, "maxiter": _SCIPY_MAXITER},
@@ -434,13 +502,11 @@ def solve_socp_scipy_reference(
             break
     if res is None or not res.success:
         raise RuntimeError(f"SciPy SOCP SLSQP failed: {None if res is None else res.message}")
-    w_sol, slacks = (
-        np.asarray(res.x[:k], dtype=np.float64).ravel(),
-        (np.asarray(res.x[k:], dtype=np.float64).ravel() if n_soft else np.zeros(0)),
-    )
+    w_sol = np.asarray(res.x[:k], dtype=np.float64).ravel()
+    slacks = np.asarray(res.x[k:], dtype=np.float64).ravel() if n_soft else np.zeros(0)
     if (
         constraints.max_violation(w_sol) > _SCIPY_FEAS_GUARD
-        or _eff_cone_viol(w_sol, slacks, conic_constraints, soft_map, scale) > _SCIPY_FEAS_GUARD
+        or _eff_cone_viol(w_sol, slacks, conic_constraints, prep.soft_map, prep.scale) > _SCIPY_FEAS_GUARD
     ):
         raise RuntimeError("SciPy SOCP SLSQP terminated at an infeasible point.")
     return _primal_socp_diag(w_sol, slacks, conic_constraints, t0)
@@ -470,23 +536,21 @@ def solve_huber_socp_clarabel(
     t0 = time.perf_counter()
     if not isinstance(constraints, _t.LinearConstraints):
         raise ValueError("constraints must be a LinearConstraints instance.")
-    k, soft_map = constraints.n_assets, _validate_cones(conic_constraints, constraints.n_assets)
-    w_len = (x_arr := _t._require_matrix(X_win, "X_win", cols=k)).shape[0]
-    y_arr, scale = (
-        _t._require_vector(y_win, "y_win", w_len),
-        _t._require_scalar(return_scale, "return_scale", 0.0, strict=True),
-    )
+    k = constraints.n_assets
+    soft_map = _validate_cones(conic_constraints, k)
+    x_arr = _t._require_matrix(X_win, "X_win", cols=k)
+    w_len = int(x_arr.shape[0])
+    y_arr = _t._require_vector(y_win, "y_win", w_len)
+    scale = _t._require_scalar(return_scale, "return_scale", 0.0, strict=True)
     sw = (
         _reg.compute_sample_weights(w_len)
         if sample_w is None
         else _reg._normalize_sample_weights(sample_w, w_len, "sample_w")
     )
     w_init = np.full(k, 1.0 / k) if w_prev is None else _t._require_vector(w_prev, "w_prev", k)
-    huber_lin, xs, ys = (
-        2.0 * resolve_huber_delta(x_arr, y_arr, w_init, delta_pct, return_scale=scale) * sw,
-        x_arr * scale,
-        y_arr * scale,
-    )
+    huber_lin = 2.0 * resolve_huber_delta(x_arr, y_arr, w_init, delta_pct, return_scale=scale) * sw
+    xs = x_arr * scale
+    ys = y_arr * scale
     p_top, q_w = _reg._assemble_regularization_terms(
         x_arr,
         (xs * sw[:, None]).T @ xs,
@@ -503,7 +567,8 @@ def solve_huber_socp_clarabel(
         effective_sample_size=effective_sample_size,
         return_scale=scale,
     )
-    n_aux, n_soft = 3 * w_len, len(soft_map)
+    n_aux = _HUBER_EPIGRAPH_BLOCKS * w_len
+    n_soft = len(soft_map)
     p_slk = np.array(
         [float(conic_constraints[i].soft_slack_penalty or 0.0) for i in sorted(soft_map, key=lambda idx: soft_map[idx])]
     )
@@ -511,11 +576,9 @@ def solve_huber_socp_clarabel(
         _sp.csc_matrix(np.triu(0.5 * (p_top + p_top.T) + _RIDGE_EPS * np.eye(k))),
         _sp.diags(np.concatenate([2.0 * sw, np.zeros(2 * w_len)]), format="csc"),
     ] + ([_sp.diags(p_slk, format="csc")] if n_soft else [])
-    p_sp, q_full, i_w = (
-        _sp.block_diag(p_blks, format="csc"),
-        np.concatenate([q_w, np.zeros(w_len), huber_lin, huber_lin, p_slk]),
-        _sp.eye(w_len, format="csc"),
-    )
+    p_sp = _sp.block_diag(p_blks, format="csc")
+    q_full = np.concatenate([q_w, np.zeros(w_len), huber_lin, huber_lin, p_slk])
+    i_w = _sp.eye(w_len, format="csc")
     a_z = _sp.vstack(
         [
             _sp.hstack(
@@ -544,40 +607,50 @@ def solve_huber_socp_clarabel(
         if n_soft
         else []
     )
-    a_nn, b_z, b_nn = (
-        _sp.vstack(a_nn_p, format="csc"),
-        np.concatenate([constraints.b_eq, ys]),
-        np.concatenate([constraints.h_ineq, np.zeros(2 * w_len + n_soft)]),
-    )
+    a_nn = _sp.vstack(a_nn_p, format="csc")
+    b_z = np.concatenate([constraints.b_eq, ys])
+    b_nn = np.concatenate([constraints.h_ineq, np.zeros(2 * w_len + n_soft)])
     if not conic_constraints:
         x_sol = _qp._run_clarabel(
-            p_sp,
-            q_full,
-            _sp.vstack([a_z, a_nn], format="csc"),
-            np.concatenate([b_z, b_nn]),
-            [clarabel.ZeroConeT(len(b_z)), clarabel.NonnegativeConeT(len(b_nn))],
-            _CONIC_TOL,
-            "Huber",
+            p_sp=p_sp,
+            q_vec=q_full,
+            a_sp=_sp.vstack([a_z, a_nn], format="csc"),
+            b_vec=np.concatenate([b_z, b_nn]),
+            cones=[clarabel.ZeroConeT(len(b_z)), clarabel.NonnegativeConeT(len(b_nn))],
+            tol=_CONIC_TOL,
+            label="Huber",
         )
-        return np.asarray(x_sol[:k], dtype=np.float64), _t.ConicDiagnostics(
-            "Solved", float((time.perf_counter() - t0) * 1e3), 0.0, 0.0, 0
+        empty_diag = _t.ConicDiagnostics(
+            status="Solved",
+            solve_ms=float((time.perf_counter() - t0) * 1e3),
+            max_cone_violation=0.0,
+            max_slack_pct=0.0,
+            binding_count=0,
         )
-    soc_m, soc_r, soc_d = _build_soc_blocks(conic_constraints, soft_map, k, k + n_aux, k + n_aux + n_soft, scale)
+        return np.asarray(x_sol[:k], dtype=np.float64), empty_diag
+    soc_m, soc_r, soc_d = _build_soc_blocks(
+        cones=conic_constraints,
+        soft_map=soft_map,
+        k=k,
+        s_off=k + n_aux,
+        n_vars=k + n_aux + n_soft,
+        scale=scale,
+    )
     cones: list[object] = [
         clarabel.ZeroConeT(len(b_z)),
         clarabel.NonnegativeConeT(len(b_nn)),
         *(clarabel.SecondOrderConeT(d) for d in soc_d),
     ]
     return _solve_clarabel_socp(
-        p_sp,
-        q_full,
-        [a_z, a_nn, *(_sp.csc_matrix(m) for m in soc_m)],
-        [b_z, b_nn, *soc_r],
-        cones,
-        soc_d,
-        constraints,
-        conic_constraints,
-        soft_map,
+        p_sp=p_sp,
+        q_full=q_full,
+        a_blocks=[a_z, a_nn, *(_sp.csc_matrix(m) for m in soc_m)],
+        b_blocks=[b_z, b_nn, *soc_r],
+        cones_cl=cones,
+        soc_dims=soc_d,
+        cons=constraints,
+        cones=conic_constraints,
+        soft_map=soft_map,
         k=k,
         s_off=k + n_aux,
         lin_rows=len(b_z) + len(b_nn),

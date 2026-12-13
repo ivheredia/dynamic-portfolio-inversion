@@ -97,7 +97,7 @@ def test_ruff_format_check_and_examples_zero_type_ignores() -> None:
         targets.append("examples")
 
     proc = subprocess.run(
-        [sys.executable, "-m", "ruff", "format", "--check", *targets],
+        [sys.executable, "-m", "ruff", "format", "--check", "--no-cache", *targets],
         cwd=str(REPO_ROOT),
         text=True,
         capture_output=True,

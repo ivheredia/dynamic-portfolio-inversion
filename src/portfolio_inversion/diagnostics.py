@@ -37,12 +37,12 @@ def build_multiday_block_samples(
     normalize_by_sqrt_k: bool = True,
 ) -> tuple[_t.FloatArray, _t.FloatArray, _t.FloatArray]:
     """Aggregate daily returns into overlapping or disjoint k-day compounded return blocks."""
-    w_len = int((x_arr := _t._require_matrix(X_win, "X_win")).shape[0])
-    y_arr, k = _t._require_vector(y_win, "y_win", w_len), _t._require_int(block_days, "block_days", 1)
-    use_overlap, norm_sqrt = (
-        _t._require_bool(overlap, "overlap"),
-        _t._require_bool(normalize_by_sqrt_k, "normalize_by_sqrt_k"),
-    )
+    x_arr = _t._require_matrix(X_win, "X_win")
+    w_len = int(x_arr.shape[0])
+    y_arr = _t._require_vector(y_win, "y_win", w_len)
+    k = _t._require_int(block_days, "block_days", 1)
+    use_overlap = _t._require_bool(overlap, "overlap")
+    norm_sqrt = _t._require_bool(normalize_by_sqrt_k, "normalize_by_sqrt_k")
     sw_norm = (
         _reg.compute_sample_weights(w_len)
         if sample_w is None
@@ -67,8 +67,10 @@ def build_multiday_block_samples(
 
 def compute_r2_scores(y_true: _t.FloatArray, y_pred: _t.FloatArray, n_features: int = 0) -> tuple[float, float]:
     """Compute classical R^2 and degrees-of-freedom-adjusted R^2_adj."""
-    n_obs = int((y_arr := _t._require_vector(y_true, "y_true")).shape[0])
-    y_hat_arr, p_feats = _t._require_vector(y_pred, "y_pred", n_obs), _t._require_int(n_features, "n_features", 0)
+    y_arr = _t._require_vector(y_true, "y_true")
+    n_obs = int(y_arr.shape[0])
+    y_hat_arr = _t._require_vector(y_pred, "y_pred", n_obs)
+    p_feats = _t._require_int(n_features, "n_features", 0)
     rss = float(np.sum((y_arr - y_hat_arr) ** 2))
     tss = float(np.sum((y_arr - np.mean(y_arr)) ** 2))
     if tss <= _RSS_DENOM_TOL:
@@ -125,14 +127,17 @@ def test_lm_hac_structural_break(
     X_recent: _t.FloatArray, residuals: _t.FloatArray, *, alpha: float = 0.001, hac_lags: int = 2
 ) -> _t.LmHacResult:
     """Run HC2-studentized, MAD-Winsorized Newey-West HAC Welch-Satterthwaite LM structural-break test."""
-    t_obs, k_assets = (x_arr := _t._to_f64(X_recent, "X_recent", _t._MAT)).shape
+    x_arr = _t._to_f64(X_recent, "X_recent", ndim=2)
+    t_obs, k_assets = x_arr.shape
     if k_assets < 1:
         raise ValueError("X_recent must have at least 1 column.")
     e_arr = _t._require_vector(residuals, "residuals", t_obs, allow_empty=True)
-    alpha_val, lags = _t._require_scalar(alpha, "alpha", 0.0, strict=True), _t._require_int(hac_lags, "hac_lags", 0)
+    alpha_val = _t._require_scalar(alpha, "alpha", 0.0, strict=True)
+    lags = _t._require_int(hac_lags, "hac_lags", 0)
     if alpha_val >= 1.0:
         raise ValueError("alpha must satisfy 0.0 < alpha < 1.0.")
-    if t_obs < _MIN_HAC_OBS or float(np.trace(xtx := x_arr.T @ x_arr)) <= _PSD_EIG_FLOOR:
+    xtx = x_arr.T @ x_arr
+    if t_obs < _MIN_HAC_OBS or float(np.trace(xtx)) <= _PSD_EIG_FLOOR:
         return _t.LmHacResult(False, 1.0, 0.0, 1.0, np.zeros(k_assets, dtype=np.float64))
 
     eye_k = np.eye(k_assets, dtype=np.float64)
@@ -149,7 +154,8 @@ def test_lm_hac_structural_break(
     e_rob, u_rob = np.clip(e_arr, -win_cap, win_cap), np.clip(u_hc2 - u_med, -win_cap, win_cap)
 
     score_vec = x_arr.T @ e_rob
-    scores = (raw_scores := x_arr * u_rob[:, None]) - np.mean(raw_scores, axis=0, keepdims=True)
+    raw_scores = x_arr * u_rob[:, None]
+    scores = raw_scores - np.mean(raw_scores, axis=0, keepdims=True)
     denom_dof = max(float(t_obs) - df_fit, _MIN_EFFECTIVE_DOF)
     max_lag = min(lags, max(0, t_obs // _HAC_MAX_WINDOW_DIVISOR))
     v_white, v_hac_psd = _newey_west_score_covariances(scores, float(t_obs) / denom_dof, max_lag)

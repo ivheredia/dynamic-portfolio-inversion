@@ -24,7 +24,10 @@ _OSQP_MAX_ITER: Final[int] = 10_000
 _OSQP_SOLVED_CODES: Final[tuple[int, int]] = (1, 2)
 _SLSQP_FTOL: Final[float] = 1e-13
 _SLSQP_MAXITER: Final[int] = 500
-_SYM_RTOL, _SYM_ATOL, _PSD_TOL = 1e-8, 1e-10, 1e-10
+_SYM_RTOL: Final[float] = 1e-8
+_SYM_ATOL: Final[float] = 1e-10
+_PSD_TOL: Final[float] = 1e-10
+_L1_EPIGRAPH_BLOCKS: Final[int] = 3
 _VERIFICATION_INSTALL_HINT: Final[str] = 'pip install "dynamic-portfolio-inversion[verification]"'
 _QpBackendFn = Callable[[NDArray[np.float64], NDArray[np.float64], LinearConstraints], NDArray[np.float64]]
 
@@ -47,13 +50,17 @@ def _validate_qp_inputs(
 
 def _clarabel_settings(tol: float, static_reg: float | None = None) -> clarabel.DefaultSettings:
     cfg = clarabel.DefaultSettings()
-    cfg.verbose, cfg.tol_gap_abs, cfg.tol_gap_rel, cfg.tol_feas = False, tol, tol, tol
+    cfg.verbose = False
+    cfg.tol_gap_abs = tol
+    cfg.tol_gap_rel = tol
+    cfg.tol_feas = tol
     if static_reg is not None:
         cfg.static_regularization_constant = static_reg
     return cfg
 
 
 def _run_clarabel(
+    *,
     p_sp: sparse.csc_matrix,
     q_vec: NDArray[np.float64],
     a_sp: sparse.csc_matrix,
@@ -62,9 +69,25 @@ def _run_clarabel(
     tol: float,
     label: str,
 ) -> NDArray[np.float64]:
-    res = clarabel.DefaultSolver(p_sp, q_vec, a_sp, b_vec, cones, _clarabel_settings(tol)).solve()
+    solver = clarabel.DefaultSolver(
+        P=p_sp,
+        q=q_vec,
+        A=a_sp,
+        b=b_vec,
+        cones=cones,
+        settings=_clarabel_settings(tol),
+    )
+    res = solver.solve()
     if str(res.status) == "AlmostSolved":
-        res = clarabel.DefaultSolver(p_sp, q_vec, a_sp, b_vec, cones, _clarabel_settings(tol, _CLARABEL_QP_TOL)).solve()
+        retry_solver = clarabel.DefaultSolver(
+            P=p_sp,
+            q=q_vec,
+            A=a_sp,
+            b=b_vec,
+            cones=cones,
+            settings=_clarabel_settings(tol, _CLARABEL_QP_TOL),
+        )
+        res = retry_solver.solve()
     if str(res.status) != "Solved":
         raise RuntimeError(f"Clarabel {label} solve failed with status: {res.status}")
     return np.asarray(res.x, dtype=np.float64).ravel()
@@ -82,7 +105,15 @@ def solve_qp_clarabel(
         cones.append(clarabel.NonnegativeConeT(len(constraints.h_ineq)))
     a_sp = sparse.csc_matrix(np.vstack([constraints.A_eq, constraints.G_ineq]))
     b_vec = np.concatenate([constraints.b_eq, constraints.h_ineq])
-    return _run_clarabel(sparse.csc_matrix(np.triu(p_sym)), q_arr, a_sp, b_vec, cones, _CLARABEL_QP_TOL, "QP")
+    return _run_clarabel(
+        p_sp=sparse.csc_matrix(np.triu(p_sym)),
+        q_vec=q_arr,
+        a_sp=a_sp,
+        b_vec=b_vec,
+        cones=cones,
+        tol=_CLARABEL_QP_TOL,
+        label="QP",
+    )
 
 
 def solve_qp_scipy(
@@ -172,7 +203,15 @@ def solve_qp_cvxopt(
         "feastol": _CVXOPT_TOL,
     }
     try:
-        sol = cvxopt.solvers.qp(cvxopt.matrix(p_sym), cvxopt.matrix(q_arr), g_arg, h_arg, a_arg, b_arg, options=opts)
+        sol = cvxopt.solvers.qp(
+            P=cvxopt.matrix(p_sym),
+            q=cvxopt.matrix(q_arr),
+            G=g_arg,
+            h=h_arg,
+            A=a_arg,
+            b=b_arg,
+            options=opts,
+        )
     except (ValueError, ArithmeticError) as exc:
         raise RuntimeError(f"CVXOPT failed: {exc}") from exc
     if sol["status"] != "optimal":
@@ -220,10 +259,13 @@ def solve_l1_turnover_clarabel(
     )
     if lam1_val == 0.0:
         return solve_qp_clarabel(p_data, q_data, constraints)
-    p_full = np.zeros((3 * k, 3 * k), dtype=np.float64)
+    n_epigraph_vars = _L1_EPIGRAPH_BLOCKS * k
+    p_full = np.zeros((n_epigraph_vars, n_epigraph_vars), dtype=np.float64)
     p_full[:k, :k] = p_data
     q_full = np.concatenate([q_data, np.full(2 * k, lam1_val, dtype=np.float64)])
-    n_eq, n_in, eye_k = len(constraints.b_eq), len(constraints.h_ineq), np.eye(k, dtype=np.float64)
+    n_eq = len(constraints.b_eq)
+    n_in = len(constraints.h_ineq)
+    eye_k = np.eye(k, dtype=np.float64)
     a_zero = np.vstack([np.hstack([constraints.A_eq, np.zeros((n_eq, 2 * k))]), np.hstack([eye_k, -eye_k, eye_k])])
     b_zero = np.concatenate([constraints.b_eq, w_prev_arr])
     a_nn = np.vstack(
@@ -232,12 +274,12 @@ def solve_l1_turnover_clarabel(
     b_nn = np.concatenate([constraints.h_ineq, np.zeros(2 * k, dtype=np.float64)])
     cones: list[object] = [clarabel.ZeroConeT(len(b_zero)), clarabel.NonnegativeConeT(len(b_nn))]
     x_full = _run_clarabel(
-        sparse.csc_matrix(np.triu(p_full)),
-        q_full,
-        sparse.csc_matrix(np.vstack([a_zero, a_nn])),
-        np.concatenate([b_zero, b_nn]),
-        cones,
-        _CLARABEL_L1_TOL,
-        "L1 turnover",
+        p_sp=sparse.csc_matrix(np.triu(p_full)),
+        q_vec=q_full,
+        a_sp=sparse.csc_matrix(np.vstack([a_zero, a_nn])),
+        b_vec=np.concatenate([b_zero, b_nn]),
+        cones=cones,
+        tol=_CLARABEL_L1_TOL,
+        label="L1 turnover",
     )
     return np.asarray(x_full[:k], dtype=np.float64).ravel()
