@@ -118,6 +118,7 @@ max-complexity = 12
 
 [tool.ruff.lint.per-file-ignores]
 "examples/**" = ["PLR2004"]
+"src/portfolio_inversion/diagnostics.py" = ["PT028"]
 "src/portfolio_inversion/huber_socp.py" = ["PLC0415"]
 "src/portfolio_inversion/qp_solvers.py" = ["PLC0415"]
 "tests/**" = ["PLR2004"]

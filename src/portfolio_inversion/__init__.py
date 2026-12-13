@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from portfolio_inversion import diagnostics as _diag
 from portfolio_inversion import huber_socp as _hs
 from portfolio_inversion import qp_solvers as _qp
 from portfolio_inversion import regularization as _reg
@@ -60,6 +61,11 @@ build_gaussian_prior_matrices, compute_gaussian_prior_tensions = (
     _reg.compute_gaussian_prior_tensions,
 )
 build_turnover_penalty_matrix, build_qp_matrices = _reg.build_turnover_penalty_matrix, _reg.build_qp_matrices
+build_multiday_block_samples, compute_r2_scores = _diag.build_multiday_block_samples, _diag.compute_r2_scores
+compute_residual_diagnostics, test_lm_hac_structural_break = (
+    _diag.compute_residual_diagnostics,
+    _diag.test_lm_hac_structural_break,
+)
 __version__: str = "0.1.0"
 __all__ = [
     "HUBER_GAUSSIAN_95_EFFICIENCY_K",
@@ -86,10 +92,13 @@ __all__ = [
     "WindowResult",
     "__version__",
     "build_gaussian_prior_matrices",
+    "build_multiday_block_samples",
     "build_qp_matrices",
     "build_turnover_penalty_matrix",
     "compute_gaussian_prior_tensions",
     "compute_kish_effective_sample_size",
+    "compute_r2_scores",
+    "compute_residual_diagnostics",
     "compute_sample_weights",
     "invert_window",
     "psd_sqrt_factor",
@@ -105,4 +114,5 @@ __all__ = [
     "solve_socp_clarabel",
     "solve_socp_cvxopt",
     "solve_socp_scipy_reference",
+    "test_lm_hac_structural_break",
 ]
