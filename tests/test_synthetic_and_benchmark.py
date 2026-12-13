@@ -1,0 +1,274 @@
+"""Unit, Hypothesis, and README-parity tests for portfolio_inversion.synthetic and collinear_curve_benchmark."""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Any, cast
+
+import hypothesis.strategies as st
+import numpy as np
+import pytest
+from hypothesis import given, settings
+
+import portfolio_inversion as pi
+from examples.collinear_curve_benchmark import (
+    BenchmarkRow,
+    format_markdown_table,
+    run_collinear_curve_benchmark,
+)
+from portfolio_inversion.synthetic import (
+    SyntheticFundDataset,
+    SyntheticMarketConfig,
+    WeightRecoveryMetrics,
+    evaluate_weight_recovery,
+    generate_synthetic_fund,
+)
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+EXPECTED_7_ASSETS = (
+    "short_rate",
+    "govt_mid",
+    "govt_long",
+    "linker_long",
+    "corp_credit",
+    "global_equity",
+    "fx_forward_overlay",
+)
+
+
+def test_synthetic_top_level_reexports() -> None:
+    for symbol in (
+        "SyntheticMarketConfig",
+        "SyntheticFundDataset",
+        "WeightRecoveryMetrics",
+        "generate_synthetic_fund",
+        "evaluate_weight_recovery",
+    ):
+        assert hasattr(pi, symbol), f"Missing top-level export: {symbol}"
+        assert symbol in pi.__all__, f"Missing __all__ entry: {symbol}"
+
+
+def test_default_synthetic_fund_factor_structure_drift_and_non_circularity() -> None:
+    dataset = generate_synthetic_fund()
+    assert isinstance(dataset, SyntheticFundDataset)
+    assert dataset.asset_names == EXPECTED_7_ASSETS
+    assert dataset.funded_mask.dtype == np.bool_
+    assert tuple(dataset.funded_mask.tolist()) == (True, True, True, True, True, True, False)
+
+    total_days = dataset.config.n_periods * dataset.config.days_per_period
+    assert dataset.X_daily.shape == (total_days, 7)
+    assert dataset.y_daily.shape == (total_days,)
+    assert dataset.w_target_periods.shape == (dataset.config.n_periods, 7)
+    assert dataset.w_true_periods.shape == (dataset.config.n_periods, 7)
+    assert dataset.w_true_daily.shape == (total_days, 7)
+    assert dataset.eval_start_period == dataset.config.warmup_periods == 12
+    assert dataset.regime_shift_period == dataset.config.regime_shift_period == 26
+
+    # Collinear fixed-income factor structure
+    assert dataset.condition_number >= 1500.0
+    assert np.isclose(dataset.condition_number, float(np.linalg.cond(dataset.true_covariance)), rtol=1e-12)
+    pop_corr_mid_long = float(
+        dataset.true_covariance[1, 2] / np.sqrt(dataset.true_covariance[1, 1] * dataset.true_covariance[2, 2])
+    )
+    sample_corr_mid_long = float(np.corrcoef(dataset.X_daily[:, 1], dataset.X_daily[:, 2])[0, 1])
+    assert pop_corr_mid_long >= 0.88
+    assert sample_corr_mid_long >= 0.88
+
+    # Non-zero intra-period buy-and-hold drift and exact daily funded simplex conservation
+    np.testing.assert_allclose(dataset.w_true_daily[0], dataset.w_target_periods[0], rtol=0.0, atol=1e-14)
+    assert float(np.max(np.abs(dataset.w_true_daily[1] - dataset.w_target_periods[0]))) > 1e-5
+    assert np.allclose(dataset.w_true_daily[:, dataset.funded_mask].sum(axis=1), 1.0, atol=1e-12)
+    assert np.allclose(dataset.w_true_periods[:, dataset.funded_mask].sum(axis=1), 1.0, atol=1e-12)
+    assert np.allclose(dataset.w_target_periods[:, dataset.funded_mask].sum(axis=1), 1.0, atol=1e-12)
+
+    # Realistic true turnover and tactical regime shift with full target feasibility
+    eval_true = dataset.w_true_periods[dataset.eval_start_period :]
+    self_metrics = evaluate_weight_recovery(eval_true, eval_true)
+    assert self_metrics.mae_pp == 0.0
+    assert self_metrics.rmse_pp == 0.0
+    assert self_metrics.max_abs_error_pp == 0.0
+    assert 2.0 <= self_metrics.true_turnover_pp <= 6.5
+    assert self_metrics.estimated_turnover_pp == self_metrics.true_turnover_pp
+
+    rs = dataset.regime_shift_period
+    shift_l1_pp = float(np.sum(np.abs(dataset.w_target_periods[rs] - dataset.w_target_periods[rs - 1])) * 100.0)
+    assert 12.0 <= shift_l1_pp <= 24.0
+    assert max(dataset.constraints.max_violation(w) for w in dataset.w_target_periods) <= 1e-12
+
+    # Non-circularity (zero oracle): changing seed changes true weights but never structural constraints
+    other = generate_synthetic_fund(SyntheticMarketConfig(seed=9999))
+    assert not np.allclose(dataset.w_target_periods, other.w_target_periods)
+    np.testing.assert_array_equal(dataset.constraints.A_eq, other.constraints.A_eq)
+    np.testing.assert_array_equal(dataset.constraints.b_eq, other.constraints.b_eq)
+    np.testing.assert_array_equal(dataset.constraints.G_ineq, other.constraints.G_ineq)
+    np.testing.assert_array_equal(dataset.constraints.h_ineq, other.constraints.h_ineq)
+
+    # Read-only array protection
+    for arr in (
+        dataset.funded_mask,
+        dataset.X_daily,
+        dataset.y_daily,
+        dataset.w_target_periods,
+        dataset.w_true_periods,
+        dataset.w_true_daily,
+        dataset.period_starts,
+        dataset.period_ends,
+        dataset.true_covariance,
+    ):
+        assert not arr.flags.writeable
+
+
+def test_synthetic_variants_without_overlay_stale_extremes_and_gaussian_shocks() -> None:
+    ds_tight_eq = generate_synthetic_fund(
+        SyntheticMarketConfig(n_periods=6, warmup_periods=2, regime_shift_period=3, max_equity_weight=0.15)
+    )
+    assert max(ds_tight_eq.constraints.max_violation(w) for w in ds_tight_eq.w_target_periods) <= 1e-12
+
+    ds_funded_only = generate_synthetic_fund(SyntheticMarketConfig(include_unfunded_overlay=False, student_df=None))
+    assert ds_funded_only.asset_names == EXPECTED_7_ASSETS[:6]
+    assert ds_funded_only.X_daily.shape[1] == 6
+    assert ds_funded_only.funded_mask.all()
+    assert ds_funded_only.condition_number >= 1500.0
+    assert np.allclose(ds_funded_only.w_true_daily.sum(axis=1), 1.0, atol=1e-12)
+    assert max(ds_funded_only.constraints.max_violation(w) for w in ds_funded_only.w_target_periods) <= 1e-12
+
+    # Exact T+1 stale pricing mechanics when noise, basis, and outliers are disabled
+    base_kwargs: dict[str, Any] = {
+        "n_periods": 6,
+        "warmup_periods": 2,
+        "days_per_period": 10,
+        "regime_shift_period": 3,
+        "idiosyncratic_noise_bps": 0.0,
+        "basis_tracking_noise_bps": 0.0,
+        "outlier_prob": 0.0,
+        "outlier_scale_bps": 0.0,
+        "seed": 42,
+    }
+    ds_s0 = generate_synthetic_fund(SyntheticMarketConfig(stale_fraction=0.0, **base_kwargs))
+    ds_s1 = generate_synthetic_fund(SyntheticMarketConfig(stale_fraction=1.0, **base_kwargs))
+
+    np.testing.assert_allclose(
+        ds_s0.y_daily,
+        np.sum(ds_s0.w_true_daily * ds_s0.X_daily, axis=1),
+        rtol=0.0,
+        atol=1e-14,
+    )
+    stale_cols = (2, 3, 4)
+    x_full_lag = ds_s1.X_daily.copy()
+    x_full_lag[0, stale_cols] = 0.0
+    x_full_lag[1:, stale_cols] = ds_s1.X_daily[:-1, stale_cols]
+    np.testing.assert_allclose(
+        ds_s1.y_daily,
+        np.sum(ds_s1.w_true_daily * x_full_lag, axis=1),
+        rtol=0.0,
+        atol=1e-14,
+    )
+
+
+@settings(max_examples=18, deadline=None)
+@given(
+    seed=st.integers(min_value=0, max_value=50_000),
+    include_overlay=st.booleans(),
+    stale_fraction=st.floats(min_value=0.0, max_value=1.0, allow_nan=False, allow_infinity=False),
+    use_gaussian=st.booleans(),
+)
+def test_synthetic_hypothesis_simplex_drift_and_feasibility_invariants(
+    seed: int,
+    include_overlay: bool,
+    stale_fraction: float,
+    use_gaussian: bool,
+) -> None:
+    cfg = SyntheticMarketConfig(
+        n_periods=8,
+        warmup_periods=2,
+        days_per_period=7,
+        regime_shift_period=4,
+        include_unfunded_overlay=include_overlay,
+        stale_fraction=stale_fraction,
+        student_df=None if use_gaussian else 5.0,
+        seed=seed,
+    )
+    ds = generate_synthetic_fund(cfg)
+    assert ds.condition_number >= 1500.0
+    assert np.allclose(ds.w_true_daily[:, ds.funded_mask].sum(axis=1), 1.0, atol=1e-12)
+    assert float(np.max(np.abs(ds.w_true_daily[1] - ds.w_target_periods[0]))) > 0.0
+    assert max(ds.constraints.max_violation(w) for w in ds.w_target_periods) <= 1e-12
+
+
+def test_synthetic_and_weight_recovery_validation_errors() -> None:
+    with pytest.raises(ValueError, match="config"):
+        generate_synthetic_fund(cast(Any, "bad_config"))
+    with pytest.raises(ValueError, match="n_periods"):
+        SyntheticMarketConfig(n_periods=1)
+    with pytest.raises(ValueError, match="warmup_periods"):
+        SyntheticMarketConfig(n_periods=6, warmup_periods=6)
+    with pytest.raises(ValueError, match="regime_shift_period"):
+        SyntheticMarketConfig(n_periods=6, warmup_periods=2, regime_shift_period=6)
+    with pytest.raises(ValueError, match="student_df"):
+        SyntheticMarketConfig(student_df=2.0)
+    with pytest.raises(ValueError, match="stale_fraction"):
+        SyntheticMarketConfig(stale_fraction=1.2)
+    with pytest.raises(ValueError, match="max_equity_weight"):
+        SyntheticMarketConfig(max_equity_weight=0.05)
+
+    single_est = np.array([[0.50, 0.50]], dtype=np.float64)
+    single_true = np.array([[0.45, 0.55]], dtype=np.float64)
+    m_single = evaluate_weight_recovery(single_est, single_true)
+    assert isinstance(m_single, WeightRecoveryMetrics)
+    assert np.isclose(m_single.mae_pp, 5.0, atol=1e-12)
+    assert m_single.estimated_turnover_pp == 0.0
+    assert m_single.true_turnover_pp == 0.0
+
+    with pytest.raises(ValueError, match="shape"):
+        evaluate_weight_recovery(np.ones((3, 2)), np.ones((2, 2)))
+    with pytest.raises(ValueError, match="2D"):
+        evaluate_weight_recovery(np.ones(3), np.ones(3))
+    with pytest.raises(ValueError, match="mae_pp"):
+        WeightRecoveryMetrics(-0.1, 0.0, 0.0, 0.0, 0.0)
+
+
+def test_benchmark_empirical_superiority_over_sharpe_and_exact_readme_sync() -> None:
+    t0 = time.perf_counter()
+    dataset, rows = run_collinear_curve_benchmark(seed=2026)
+    elapsed_s = time.perf_counter() - t0
+    assert elapsed_s < 2.0, f"Benchmark took {elapsed_s:.3f}s (must finish in < 2.0s)"
+    assert isinstance(dataset, SyntheticFundDataset)
+    assert len(rows) == 3
+    assert all(isinstance(r, BenchmarkRow) for r in rows)
+
+    sharpe_row, ewma_iso_row, full_row = rows
+    assert sharpe_row.method == "Classical Monthly RBSA (Sharpe 1992)"
+    assert ewma_iso_row.method == "Rolling EWMA + Isotropic Turnover QP"
+    assert full_row.method == "Dynamic CovBlend + Huber + 2d Blocks"
+
+    # >= 40% MAE reduction and >= 75% turnover reduction vs Sharpe (1992)
+    assert full_row.mae_pp <= 0.60 * sharpe_row.mae_pp
+    assert full_row.turnover_pp <= 0.25 * sharpe_row.turnover_pp
+    assert full_row.mae_pp < ewma_iso_row.mae_pp
+    assert full_row.rmse_pp < ewma_iso_row.rmse_pp
+    assert full_row.oos_r2_adj > sharpe_row.oos_r2_adj
+    assert full_row.oos_te_bps < sharpe_row.oos_te_bps
+    assert all(r.median_solve_ms > 0.0 for r in rows)
+
+    # Exact character-for-character synchronization with README.md
+    table_md = format_markdown_table(rows)
+    table_with_timing = format_markdown_table(rows, include_timing=True)
+    assert "Median Solve (ms)" in table_with_timing
+    readme_text = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    assert table_md in readme_text, (
+        "README.md benchmark table is out of sync with format_markdown_table(rows).\n"
+        f"Expected verbatim table:\n{table_md}"
+    )
+
+    # CLI execution check
+    proc = subprocess.run(
+        [sys.executable, str(REPO_ROOT / "examples" / "collinear_curve_benchmark.py")],
+        cwd=str(REPO_ROOT),
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    assert table_md in proc.stdout

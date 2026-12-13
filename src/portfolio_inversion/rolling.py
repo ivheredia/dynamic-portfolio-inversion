@@ -28,11 +28,14 @@ type _SCfg = tuple[int, int, int, float | None, float | None, float | None, int]
 type _SOut = tuple[_t.RollingStepSpec, float | _FA | None]
 
 
+type _PBounds = Sequence[int] | _t.IntArray | None
+
+
 def _pick[T](val: T | None, default: T) -> T:
     return default if val is None else val
 
 
-def _grid(t: int, s: int | None, pe: Sequence[int] | None, ps: Sequence[int] | None, ev: int, tr: int | None) -> _Grid:
+def _grid(t: int, s: int | None, pe: _PBounds, ps: _PBounds, ev: int, tr: int | None) -> _Grid:
     if (s is not None and pe is not None) or (pe is None and ps is not None):
         raise ValueError("Pass step_days alone, or period_ends (with optional period_starts), not both.")
     if pe is None:
@@ -110,8 +113,8 @@ def invert_rolling(
     constraints: _t.LinearConstraints,
     *,
     step_days: int | None = None,
-    period_ends: Sequence[int] | None = None,
-    period_starts: Sequence[int] | None = None,
+    period_ends: _PBounds = None,
+    period_starts: _PBounds = None,
     eval_start_period: int = 0,
     track_start_period: int | None = None,
     window_days: int = 126,
