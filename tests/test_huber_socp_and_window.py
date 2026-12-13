@@ -672,3 +672,26 @@ def test_hypothesis_invert_window_huber_socp_feasibility(
     assert res.conic_diagnostics is not None
     assert res.conic_diagnostics.max_cone_violation <= 1e-7
     assert res.conic_diagnostics.complementarity_residual <= 1e-5
+
+
+def test_invert_window_rejects_delta_pct_when_loss_is_l2() -> None:
+    x_win, y_win, _w_true, _w_prev = _synthetic_factor_window()
+    cons = _box_simplex_constraints(x_win.shape[1], lower=0.0, upper=1.0)
+    with pytest.raises(ValueError, match="delta_pct"):
+        invert_window(x_win, y_win, cons, loss="l2", delta_pct=0.5)
+    with pytest.raises(ValueError, match="delta_pct"):
+        invert_window(x_win, y_win, cons, loss="l2", delta_pct=np.full(x_win.shape[0], 0.5, dtype=np.float64))
+
+
+def test_resolve_huber_delta_exact_zero_ulp_parenthesization() -> None:
+    for seed in range(50):
+        rng = np.random.default_rng(seed)
+        x = rng.normal(0.0, 0.012, size=(32, 4))
+        w = rng.dirichlet(np.ones(4))
+        y = x @ w + rng.normal(0.0, 0.003, size=32)
+        res_pct = (y - x @ w) * 100.0
+        mad = float(np.median(np.abs(res_pct - float(np.median(res_pct)))))
+        expected = max(1.345 * (1.4826 * mad), 1e-4)
+        resolved = resolve_huber_delta(x, y, w, None)
+        assert float(resolved[0]) == expected
+        assert np.all(resolved == expected)

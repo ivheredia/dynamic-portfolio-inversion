@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Final, Literal
 
@@ -9,14 +10,43 @@ import numpy as np
 from numpy.typing import NDArray
 
 FloatArray = NDArray[np.float64]
+IntArray = NDArray[np.int64]
 PenaltyMetric = Literal["isotropic", "diag_var", "diag_vol", "cov_blend"]
 QpSolverName = Literal["clarabel", "scipy_slsqp", "osqp", "cvxopt"]
 WindowLossName = Literal["l2", "huber"]
+InfeasiblePolicy = Literal["raise", "carry_forward"]
 VALID_PENALTY_METRICS: Final[tuple[PenaltyMetric, ...]] = ("isotropic", "diag_var", "diag_vol", "cov_blend")
 VALID_QP_SOLVERS: Final[tuple[QpSolverName, ...]] = ("clarabel", "scipy_slsqp", "osqp", "cvxopt")
+VALID_INFEASIBLE_POLICIES: Final[tuple[InfeasiblePolicy, ...]] = ("raise", "carry_forward")
 _VEC: Final[int] = 1
 _MAT: Final[int] = 2
 _REAL_KINDS: Final[tuple[str, ...]] = ("f", "i", "u")
+_INT_KINDS: Final[tuple[str, ...]] = ("i", "u")
+
+
+def _require_bool(value: bool, name: str) -> bool:
+    if not isinstance(value, (bool, np.bool_)):
+        raise ValueError(f"{name} must be a boolean.")
+    return bool(value)
+
+
+def _require_seq[T](items: Sequence[T], name: str) -> Sequence[T]:
+    if isinstance(items, (str, bytes)) or not isinstance(items, Sequence):
+        raise ValueError(f"{name} must be a sequence.")
+    return items
+
+
+def _as_readonly(arr: FloatArray) -> FloatArray:
+    view = arr.view()
+    view.setflags(write=False)
+    return view
+
+
+_set = object.__setattr__
+
+
+def _opt_scalar(val: float | None, name: str, low: float = 0.0, *, strict: bool = False) -> float | None:
+    return None if val is None else _require_scalar(val, name, low, strict=strict)
 
 
 def _require_text(value: str, name: str) -> str:
@@ -54,12 +84,45 @@ def _to_f64(arr: FloatArray, name: str, ndim: int, *, copy: bool = False) -> Flo
 
 
 def _require_vector(
-    arr: FloatArray, name: str, length: int | None = None, *, pos: bool = False, copy: bool = False
+    arr: FloatArray,
+    name: str,
+    length: int | None = None,
+    *,
+    pos: bool = False,
+    copy: bool = False,
+    allow_empty: bool = False,
 ) -> FloatArray:
     vec = _to_f64(arr, name, _VEC, copy=copy)
-    if vec.shape[0] == 0 or (length is not None and vec.shape[0] != length) or (pos and np.any(vec <= 0.0)):
+    bad_len = (not allow_empty and vec.shape[0] == 0) or (length is not None and vec.shape[0] != length)
+    if bad_len or (pos and np.any(vec <= 0.0)):
         raise ValueError(f"{name} must be a non-empty positive 1D array of length {length}.")
     return vec
+
+
+def _require_int_vector(
+    arr: IntArray, name: str, length: int | None = None, *, allow_empty: bool = False, min_value: int = 0
+) -> IntArray:
+    raw = np.asarray(arr)
+    if raw.dtype.kind not in _INT_KINDS or raw.ndim != _VEC:
+        raise ValueError(f"{name} must be a 1D integer array, got {raw.dtype}.")
+    out = np.array(raw, dtype=np.int64, copy=True)
+    bad_len = (not allow_empty and out.shape[0] == 0) or (length is not None and out.shape[0] != length)
+    if bad_len or np.any(out < min_value):
+        raise ValueError(f"{name} must be a 1D integer array of length {length} with entries >= {min_value}.")
+    out.setflags(write=False)
+    return out
+
+
+def _require_tensions(mapping: Mapping[str, float], name: str = "prior_tensions") -> dict[str, float]:
+    if not isinstance(mapping, Mapping):
+        raise ValueError(f"{name} must be a mapping of string keys to finite floats.")
+    return {_require_text(k, "k"): _require_scalar(v, f"{name}[{k!r}]") for k, v in mapping.items()}
+
+
+def _opt_ro_vec(
+    val: FloatArray | None, name: str, length: int | None = None, *, pos: bool = False
+) -> FloatArray | None:
+    return None if val is None else _as_readonly(_require_vector(val, name, length, pos=pos, copy=True))
 
 
 def _require_matrix(
@@ -166,8 +229,8 @@ class ConicDiagnostics:
     def __post_init__(self) -> None:
         _require_text(self.status, "status")
         for field in ("solve_ms", "max_cone_violation", "max_slack_pct", "dual_z_norm", "complementarity_residual"):
-            object.__setattr__(self, field, _require_scalar(getattr(self, field), field, 0.0))
-        object.__setattr__(self, "binding_count", _require_int(self.binding_count, "binding_count", 0))
+            _set(self, field, _require_scalar(getattr(self, field), field, 0.0))
+        _set(self, "binding_count", _require_int(self.binding_count, "binding_count", 0))
 
     def to_dict(self) -> dict[str, float | int | str]:
         """Serialize diagnostics into a plain dictionary."""
@@ -189,15 +252,263 @@ class WindowResult:
 
     def __post_init__(self) -> None:
         _require_text(self.status, "status")
-        object.__setattr__(self, "weights", _require_vector(self.weights, "weights", copy=True))
         for field in ("solve_ms", "primal_violation"):
-            object.__setattr__(self, field, _require_scalar(getattr(self, field), field, 0.0))
+            _set(self, field, _require_scalar(getattr(self, field), field, 0.0))
         n_eff = _require_scalar(self.effective_sample_size, "effective_sample_size", 0.0, strict=True)
-        object.__setattr__(self, "effective_sample_size", n_eff)
-        tensions = {
-            _require_text(k, "k"): _require_scalar(v, f"prior_tensions[{k!r}]") for k, v in self.prior_tensions.items()
-        }
-        object.__setattr__(self, "prior_tensions", tensions)
-        if self.resolved_huber_delta_pct is not None:
-            hd = _require_scalar(self.resolved_huber_delta_pct, "resolved_huber_delta_pct", 0.0, strict=True)
-            object.__setattr__(self, "resolved_huber_delta_pct", hd)
+        hd = _opt_scalar(self.resolved_huber_delta_pct, "resolved_huber_delta_pct", strict=True)
+        _set(self, "weights", _require_vector(self.weights, "weights", copy=True))
+        _set(self, "effective_sample_size", n_eff)
+        _set(self, "prior_tensions", _require_tensions(self.prior_tensions))
+        _set(self, "resolved_huber_delta_pct", hd)
+
+
+@dataclass(frozen=True, slots=True)
+class ResidualDiagnostics:
+    """In-sample or out-of-sample return tracking residual diagnostics."""
+
+    r2: float
+    r2_adj: float
+    tracking_error_bps: float
+    excess_kurtosis: float
+    acf: tuple[float, ...]
+
+    def __post_init__(self) -> None:
+        for field in ("r2", "r2_adj", "excess_kurtosis"):
+            _set(self, field, _require_scalar(getattr(self, field), field))
+        _set(self, "tracking_error_bps", _require_scalar(self.tracking_error_bps, "tracking_error_bps", 0.0))
+        _set(self, "acf", tuple(_require_scalar(v, f"acf[{i}]") for i, v in enumerate(_require_seq(self.acf, "acf"))))
+
+
+@dataclass(frozen=True, slots=True)
+class LmHacResult:
+    """Heteroskedasticity- and autocorrelation-robust Lagrange Multiplier structural-break test result."""
+
+    detected: bool
+    p_value: float
+    lm_stat: float
+    effective_df: float
+    estimated_shift: FloatArray
+
+    def __post_init__(self) -> None:
+        _set(self, "detected", _require_bool(self.detected, "detected"))
+        _set(self, "p_value", _require_scalar(self.p_value, "p_value", 0.0, 1.0))
+        _set(self, "lm_stat", _require_scalar(self.lm_stat, "lm_stat", 0.0))
+        _set(self, "effective_df", _require_scalar(self.effective_df, "effective_df", 1.0))
+        _set(self, "estimated_shift", _as_readonly(_require_vector(self.estimated_shift, "estimated_shift", copy=True)))
+
+
+@dataclass(frozen=True, slots=True)
+class RollingStepContext:
+    """Causal read-only history snapshot passed to ``StepAdapter`` at rolling step ``step_index``."""
+
+    step_index: int
+    period_start: int
+    period_end: int
+    X_history: FloatArray
+    y_history: FloatArray
+    w_prev: FloatArray | None
+    weights_history: tuple[FloatArray, ...]
+    resolved_huber_delta_pct: float | None = None
+
+    def __post_init__(self) -> None:
+        p_start = _require_int(self.period_start, "period_start", 0)
+        p_end = _require_int(self.period_end, "period_end", 1)
+        if p_start >= p_end:
+            raise ValueError(f"period_start ({p_start}) must be strictly less than period_end ({p_end}).")
+        x_hist = _require_matrix(self.X_history, "X_history")
+        if x_hist.shape[0] != p_end:
+            raise ValueError(f"X_history row count ({x_hist.shape[0]}) must equal period_end ({p_end}).")
+        k = int(x_hist.shape[1])
+        w_seq = _require_seq(self.weights_history, "weights_history")
+        w_tup = tuple(
+            _as_readonly(_require_vector(w, f"weights_history[{i}]", k, copy=True)) for i, w in enumerate(w_seq)
+        )
+        hd = _opt_scalar(self.resolved_huber_delta_pct, "resolved_huber_delta_pct", strict=True)
+        _set(self, "step_index", _require_int(self.step_index, "step_index", 0))
+        _set(self, "period_start", p_start)
+        _set(self, "period_end", p_end)
+        _set(self, "X_history", _as_readonly(x_hist))
+        _set(self, "y_history", _as_readonly(_require_vector(self.y_history, "y_history", p_end)))
+        _set(self, "w_prev", _opt_ro_vec(self.w_prev, "w_prev", k))
+        _set(self, "weights_history", w_tup)
+        _set(self, "resolved_huber_delta_pct", hd)
+
+
+def _require_typed_seq[T](
+    items: Sequence[T], cls: type[T], name: str, dim_fn: Callable[[T], int], n_cols: int | None
+) -> tuple[T, ...]:
+    seq = tuple(_require_seq(items, name))
+    for item in seq:
+        if not isinstance(item, cls) or (n_cols is not None and dim_fn(item) != n_cols):
+            raise ValueError(f"{name} must contain {cls.__name__} instances matching asset dimension.")
+    return seq
+
+
+def _validate_step_fit_data(spec: RollingStepSpec) -> tuple[int | None, int | None]:
+    n_rows: int | None = None
+    n_cols: int | None = None
+    if spec.X_fit is not None:
+        x_mat = _as_readonly(_require_matrix(spec.X_fit, "X_fit", copy=True))
+        _set(spec, "X_fit", x_mat)
+        n_rows, n_cols = int(x_mat.shape[0]), int(x_mat.shape[1])
+    if spec.y_fit is not None:
+        y_vec = _as_readonly(_require_vector(spec.y_fit, "y_fit", n_rows, copy=True))
+        _set(spec, "y_fit", y_vec)
+        n_rows = int(y_vec.shape[0])
+    if spec.sample_w is not None:
+        sw = _require_vector(spec.sample_w, "sample_w", n_rows, copy=True)
+        with np.errstate(over="ignore"):
+            total = float(np.sum(sw))
+        if np.any(sw < 0.0) or not np.isfinite(total) or total <= 0.0:
+            raise ValueError("sample_w must be non-negative with finite strictly positive sum.")
+        _set(spec, "sample_w", _as_readonly(sw))
+        n_rows = int(sw.shape[0])
+    if spec.constraints is not None:
+        if not isinstance(spec.constraints, LinearConstraints) or (
+            n_cols is not None and spec.constraints.n_assets != n_cols
+        ):
+            raise ValueError("constraints must be a LinearConstraints instance matching X_fit column count.")
+        n_cols = spec.constraints.n_assets
+    return n_rows, n_cols
+
+
+def _validate_step_priors_and_delta(spec: RollingStepSpec, n_rows: int | None, n_cols: int | None) -> None:
+    _set(spec, "w_prior", _opt_ro_vec(spec.w_prior, "w_prior", n_cols))
+    _set(spec, "turn_diag_weights", _opt_ro_vec(spec.turn_diag_weights, "turn_diag_weights", n_cols, pos=True))
+    if spec.gaussian_priors is not None:
+        gp = _require_typed_seq(
+            spec.gaussian_priors, GaussianLinearPrior, "gaussian_priors", lambda p: len(p.a_vec), n_cols
+        )
+        _set(spec, "gaussian_priors", gp)
+    if spec.conic_constraints is not None:
+        cc = _require_typed_seq(
+            spec.conic_constraints, ConicRiskConstraint, "conic_constraints", lambda c: int(c.L_factor.shape[1]), n_cols
+        )
+        _set(spec, "conic_constraints", cc)
+    if spec.delta_pct is not None:
+        if isinstance(spec.delta_pct, (bool, np.bool_)):
+            raise ValueError("delta_pct must be a positive real scalar or 1D array, not bool.")
+        dp: float | FloatArray = (
+            _require_scalar(spec.delta_pct, "delta_pct", 0.0, strict=True)
+            if isinstance(spec.delta_pct, (int, float, np.integer, np.floating))
+            else _as_readonly(_require_vector(spec.delta_pct, "delta_pct", n_rows, pos=True, copy=True))
+        )
+        _set(spec, "delta_pct", dp)
+
+
+@dataclass(frozen=True, slots=True)
+class RollingStepSpec:
+    """Optional per-period overrides returned by ``StepAdapter`` during ``invert_rolling``."""
+
+    X_fit: FloatArray | None = None
+    y_fit: FloatArray | None = None
+    sample_w: FloatArray | None = None
+    constraints: LinearConstraints | None = None
+    lam_turn: float | None = None
+    w_prior: FloatArray | None = None
+    gamma_prior: float | None = None
+    turn_diag_weights: FloatArray | None = None
+    gaussian_priors: Sequence[GaussianLinearPrior] | None = None
+    conic_constraints: Sequence[ConicRiskConstraint] | None = None
+    delta_pct: float | FloatArray | None = None
+    recompute_auto_huber_delta: bool = False
+    effective_sample_size: float | None = None
+
+    def __post_init__(self) -> None:
+        n_rows, n_cols = _validate_step_fit_data(self)
+        eff_n = _opt_scalar(self.effective_sample_size, "effective_sample_size", strict=True)
+        recomp = _require_bool(self.recompute_auto_huber_delta, "recompute_auto_huber_delta")
+        _set(self, "lam_turn", _opt_scalar(self.lam_turn, "lam_turn"))
+        _set(self, "gamma_prior", _opt_scalar(self.gamma_prior, "gamma_prior"))
+        _set(self, "effective_sample_size", eff_n)
+        _set(self, "recompute_auto_huber_delta", recomp)
+        _validate_step_priors_and_delta(self, n_rows, n_cols)
+
+
+StepAdapter = Callable[[RollingStepContext], RollingStepSpec]
+
+
+def _require_period_bounds(
+    starts: IntArray, ends: IntArray, length: int, prefix: str = ""
+) -> tuple[IntArray, IntArray]:
+    ps = _require_int_vector(starts, f"{prefix}period_starts", length, min_value=0)
+    pe = _require_int_vector(ends, f"{prefix}period_ends", length, min_value=1)
+    if np.any(ps >= pe):
+        raise ValueError(f"{prefix}period_starts must be strictly less than {prefix}period_ends.")
+    return ps, pe
+
+
+def _validate_rolling_fit_and_oos(res: RollingResult) -> None:
+    in_y = _as_readonly(_require_vector(res.in_sample_y, "in_sample_y", copy=True))
+    in_yh = _as_readonly(_require_vector(res.in_sample_y_hat, "in_sample_y_hat", len(in_y), copy=True))
+    if not isinstance(res.in_sample_diagnostics, ResidualDiagnostics):
+        raise ValueError("in_sample_diagnostics must be a ResidualDiagnostics instance.")
+    oos_idx = _require_int_vector(res.oos_indices, "oos_indices", allow_empty=True, min_value=0)
+    oos_y = _as_readonly(_require_vector(res.oos_y, "oos_y", len(oos_idx), copy=True, allow_empty=True))
+    oos_yh = _as_readonly(_require_vector(res.oos_y_hat, "oos_y_hat", len(oos_idx), copy=True, allow_empty=True))
+    if res.oos_diagnostics is not None and not isinstance(res.oos_diagnostics, ResidualDiagnostics):
+        raise ValueError("oos_diagnostics must be a ResidualDiagnostics instance or None.")
+    if (len(oos_idx) == 0) != (res.oos_diagnostics is None):
+        raise ValueError("oos_diagnostics must be None if and only if oos_indices is empty.")
+    _set(res, "in_sample_y", in_y)
+    _set(res, "in_sample_y_hat", in_yh)
+    _set(res, "oos_indices", oos_idx)
+    _set(res, "oos_y", oos_y)
+    _set(res, "oos_y_hat", oos_yh)
+
+
+@dataclass(frozen=True, slots=True)
+class RollingResult:
+    """Multi-period causal rolling portfolio weight inversion result and diagnostics."""
+
+    period_starts: IntArray
+    period_ends: IntArray
+    weights: FloatArray
+    all_period_starts: IntArray
+    all_period_ends: IntArray
+    all_weights: FloatArray
+    mean_l1_turnover_pp: float
+    in_sample_y: FloatArray
+    in_sample_y_hat: FloatArray
+    in_sample_diagnostics: ResidualDiagnostics
+    oos_indices: IntArray
+    oos_y: FloatArray
+    oos_y_hat: FloatArray
+    oos_diagnostics: ResidualDiagnostics | None
+    solve_ms_per_period: FloatArray
+    median_solve_ms: float
+    p95_solve_ms: float
+    max_primal_violation: float
+    infeasible_periods: int
+    prior_tensions_per_period: tuple[dict[str, float], ...]
+
+    def __post_init__(self) -> None:
+        w_mat = _as_readonly(_require_matrix(self.weights, "weights", copy=True))
+        m_eval, k_assets = int(w_mat.shape[0]), int(w_mat.shape[1])
+        p_starts, p_ends = _require_period_bounds(self.period_starts, self.period_ends, m_eval)
+        all_w = _as_readonly(_require_matrix(self.all_weights, "all_weights", cols=k_assets, copy=True))
+        if (m_tracked := int(all_w.shape[0])) < m_eval:
+            raise ValueError("all_weights row count must be >= weights row count.")
+        all_ps, all_pe = _require_period_bounds(self.all_period_starts, self.all_period_ends, m_tracked, "all_")
+        _validate_rolling_fit_and_oos(self)
+        s_ms = _require_vector(self.solve_ms_per_period, "solve_ms_per_period", m_eval, copy=True)
+        if (
+            np.any(s_ms < 0.0)
+            or (inf_cnt := _require_int(self.infeasible_periods, "infeasible_periods", 0)) > m_tracked
+        ):
+            raise ValueError("solve_ms_per_period must be >= 0 and infeasible_periods <= tracked periods.")
+        pt_seq = _require_seq(self.prior_tensions_per_period, "prior_tensions_per_period")
+        if len(pt_seq) != m_eval:
+            raise ValueError("prior_tensions_per_period length must equal weights row count.")
+        for field in ("mean_l1_turnover_pp", "median_solve_ms", "p95_solve_ms", "max_primal_violation"):
+            _set(self, field, _require_scalar(getattr(self, field), field, 0.0))
+        pt_tup = tuple(_require_tensions(d, f"prior_tensions_per_period[{i}]") for i, d in enumerate(pt_seq))
+        _set(self, "weights", w_mat)
+        _set(self, "period_starts", p_starts)
+        _set(self, "period_ends", p_ends)
+        _set(self, "all_weights", all_w)
+        _set(self, "all_period_starts", all_ps)
+        _set(self, "all_period_ends", all_pe)
+        _set(self, "solve_ms_per_period", _as_readonly(s_ms))
+        _set(self, "infeasible_periods", inf_cnt)
+        _set(self, "prior_tensions_per_period", pt_tup)

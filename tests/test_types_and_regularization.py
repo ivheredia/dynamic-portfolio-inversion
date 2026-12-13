@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import FrozenInstanceError
+from typing import Any, cast
 
 import hypothesis.extra.numpy as hnp
 import hypothesis.strategies as st
@@ -25,12 +26,18 @@ from portfolio_inversion.regularization import (
     psd_sqrt_factor,
 )
 from portfolio_inversion.types import (
+    VALID_INFEASIBLE_POLICIES,
     VALID_PENALTY_METRICS,
     VALID_QP_SOLVERS,
     ConicDiagnostics,
     ConicRiskConstraint,
     GaussianLinearPrior,
     LinearConstraints,
+    LmHacResult,
+    ResidualDiagnostics,
+    RollingResult,
+    RollingStepContext,
+    RollingStepSpec,
     WindowResult,
 )
 
@@ -814,3 +821,305 @@ def test_assemble_regularization_terms_shared_helper_exact_parity() -> None:
     )
     assert np.allclose(0.5 * (p_reg + p_reg.T), p_qp - 2.0 * h_fit, atol=1e-13)
     assert float(np.max(np.abs(q_reg - q_qp))) == 0.0
+
+
+def test_stage_1_2b_reexports_and_infeasible_policies() -> None:
+    assert VALID_INFEASIBLE_POLICIES == ("raise", "carry_forward")
+    for symbol in (
+        "FloatArray",
+        "IntArray",
+        "InfeasiblePolicy",
+        "VALID_INFEASIBLE_POLICIES",
+        "ResidualDiagnostics",
+        "LmHacResult",
+        "RollingStepContext",
+        "RollingStepSpec",
+        "RollingResult",
+        "StepAdapter",
+    ):
+        assert hasattr(pi, symbol), f"Missing Stage 1.2b top-level export: {symbol}"
+
+
+def test_residual_diagnostics_and_lm_hac_result_validation_and_immutability() -> None:
+    diag = ResidualDiagnostics(
+        r2=0.96,
+        r2_adj=0.95,
+        tracking_error_bps=4.2,
+        excess_kurtosis=1.1,
+        acf=(0.15, -0.04, 0.01),
+    )
+    assert diag.acf == (0.15, -0.04, 0.01)
+    with pytest.raises(FrozenInstanceError):
+        diag.r2 = 0.5  # type: ignore[misc]
+
+    for bad_diag, match in (
+        ({"r2": np.nan}, "r2"),
+        ({"r2_adj": True}, "r2_adj"),
+        ({"tracking_error_bps": -0.1}, "tracking_error_bps"),
+        ({"excess_kurtosis": np.inf}, "excess_kurtosis"),
+        ({"acf": "not_a_seq"}, "acf"),
+        ({"acf": (0.1, np.nan)}, "acf"),
+        ({"acf": (False,)}, "acf"),
+    ):
+        base_diag: dict[str, object] = {
+            "r2": 0.9,
+            "r2_adj": 0.88,
+            "tracking_error_bps": 3.0,
+            "excess_kurtosis": 0.0,
+            "acf": (0.1,),
+        }
+        base_diag.update(bad_diag)
+        with pytest.raises(ValueError, match=match):
+            ResidualDiagnostics(**cast(Any, base_diag))
+
+    raw_shift = np.array([0.05, -0.05, 0.0], dtype=np.float64)
+    lm_res = LmHacResult(
+        detected=True,
+        p_value=0.0004,
+        lm_stat=18.5,
+        effective_df=2.4,
+        estimated_shift=raw_shift,
+    )
+    raw_shift[0] = 99.0
+    assert lm_res.estimated_shift[0] == pytest.approx(0.05)
+    assert lm_res.estimated_shift.flags.writeable is False
+    with pytest.raises(ValueError, match="read-only"):
+        lm_res.estimated_shift[0] = 1.0
+
+    for bad_lm, match in (
+        ({"detected": 1}, "detected"),
+        ({"p_value": 1.05}, "p_value"),
+        ({"p_value": -0.01}, "p_value"),
+        ({"p_value": True}, "p_value"),
+        ({"lm_stat": -0.1}, "lm_stat"),
+        ({"lm_stat": np.nan}, "lm_stat"),
+        ({"effective_df": 0.99}, "effective_df"),
+        ({"estimated_shift": np.empty(0)}, "estimated_shift"),
+        ({"estimated_shift": np.array([0.1, np.nan])}, "estimated_shift"),
+    ):
+        base_lm: dict[str, object] = {
+            "detected": False,
+            "p_value": 0.5,
+            "lm_stat": 1.2,
+            "effective_df": 2.0,
+            "estimated_shift": np.zeros(3, dtype=np.float64),
+        }
+        base_lm.update(bad_lm)
+        with pytest.raises(ValueError, match=match):
+            LmHacResult(**cast(Any, base_lm))
+
+
+def test_rolling_step_context_and_spec_validation_and_readonly_views() -> None:
+    x_full = np.ones((10, 3), dtype=np.float64) * 0.01
+    y_full = np.ones(10, dtype=np.float64) * 0.01
+    w_prev_src = np.array([0.5, 0.3, 0.2], dtype=np.float64)
+    w_hist_src = np.array([0.4, 0.4, 0.2], dtype=np.float64)
+
+    ctx = RollingStepContext(
+        step_index=1,
+        period_start=5,
+        period_end=10,
+        X_history=x_full,
+        y_history=y_full,
+        w_prev=w_prev_src,
+        weights_history=(w_hist_src,),
+        resolved_huber_delta_pct=0.25,
+    )
+    # Caller's arrays stay writeable while context views are strictly read-only
+    assert x_full.flags.writeable is True
+    assert y_full.flags.writeable is True
+    assert ctx.X_history.flags.writeable is False
+    assert ctx.y_history.flags.writeable is False
+    assert ctx.w_prev is not None
+    assert ctx.w_prev.flags.writeable is False
+    assert ctx.weights_history[0].flags.writeable is False
+    w_prev_src[0] = 9.0
+    w_hist_src[0] = 9.0
+    assert ctx.w_prev[0] == pytest.approx(0.5)
+    assert ctx.weights_history[0][0] == pytest.approx(0.4)
+
+    with pytest.raises(ValueError, match="read-only"):
+        ctx.X_history[0, 0] = 2.0
+    with pytest.raises(ValueError, match="read-only"):
+        ctx.y_history[0] = 2.0
+
+    ctx_minimal = RollingStepContext(
+        step_index=0,
+        period_start=0,
+        period_end=10,
+        X_history=x_full,
+        y_history=y_full,
+        w_prev=None,
+        weights_history=(),
+        resolved_huber_delta_pct=None,
+    )
+    assert ctx_minimal.w_prev is None
+    assert ctx_minimal.resolved_huber_delta_pct is None
+
+    for bad_ctx, match in (
+        ({"step_index": -1}, "step_index"),
+        ({"step_index": True}, "step_index"),
+        ({"period_start": 10, "period_end": 10}, "period_start"),
+        ({"period_start": 8, "period_end": 6}, "period_start"),
+        ({"period_end": 8}, "X_history"),
+        ({"y_history": np.ones(9)}, "y_history"),
+        ({"w_prev": np.ones(2)}, "w_prev"),
+        ({"weights_history": "bad"}, "weights_history"),
+        ({"weights_history": (np.ones(2),)}, "weights_history"),
+        ({"resolved_huber_delta_pct": 0.0}, "resolved_huber_delta_pct"),
+    ):
+        base_ctx: dict[str, object] = {
+            "step_index": 0,
+            "period_start": 0,
+            "period_end": 10,
+            "X_history": x_full,
+            "y_history": y_full,
+            "w_prev": None,
+            "weights_history": (),
+            "resolved_huber_delta_pct": None,
+        }
+        base_ctx.update(bad_ctx)
+        with pytest.raises(ValueError, match=match):
+            RollingStepContext(**cast(Any, base_ctx))
+
+    default_spec = RollingStepSpec()
+    assert default_spec.X_fit is None
+    assert default_spec.recompute_auto_huber_delta is False
+
+    cons3 = LinearConstraints(
+        A_eq=np.ones((1, 3), dtype=np.float64),
+        b_eq=np.array([1.0], dtype=np.float64),
+        G_ineq=-np.eye(3, dtype=np.float64),
+        h_ineq=np.zeros(3, dtype=np.float64),
+    )
+    gp3 = GaussianLinearPrior("g", np.array([1.0, 0.0, 0.0]), 0.3, 0.05, 0.01)
+    cc3 = ConicRiskConstraint(np.eye(3, dtype=np.float64), 0.5)
+    full_spec = RollingStepSpec(
+        X_fit=x_full,
+        y_fit=y_full,
+        sample_w=np.full(10, 0.1, dtype=np.float64),
+        constraints=cons3,
+        lam_turn=0.5,
+        w_prior=np.array([0.4, 0.3, 0.3]),
+        gamma_prior=0.02,
+        turn_diag_weights=np.array([1.0, 2.0, 1.0]),
+        gaussian_priors=[gp3],
+        conic_constraints=[cc3],
+        delta_pct=0.35,
+        recompute_auto_huber_delta=True,
+        effective_sample_size=8.5,
+    )
+    assert isinstance(full_spec.gaussian_priors, tuple)
+    assert isinstance(full_spec.conic_constraints, tuple)
+    vec_delta_spec = RollingStepSpec(delta_pct=np.full(5, 0.25, dtype=np.float64))
+    assert isinstance(vec_delta_spec.delta_pct, np.ndarray)
+    assert vec_delta_spec.delta_pct.flags.writeable is False
+
+    cons2 = LinearConstraints(
+        A_eq=np.ones((1, 2), dtype=np.float64),
+        b_eq=np.array([1.0], dtype=np.float64),
+        G_ineq=-np.eye(2, dtype=np.float64),
+        h_ineq=np.zeros(2, dtype=np.float64),
+    )
+    gp2 = GaussianLinearPrior("g2", np.array([1.0, 0.0]), 0.3, 0.05, 0.01)
+    cc2 = ConicRiskConstraint(np.eye(2, dtype=np.float64), 0.5)
+    for bad_spec, match in (
+        ({"X_fit": x_full, "y_fit": np.ones(8)}, "y_fit"),
+        ({"y_fit": y_full, "sample_w": np.ones(5)}, "sample_w"),
+        ({"sample_w": np.array([-0.1, 1.1])}, "sample_w"),
+        ({"sample_w": np.zeros(4)}, "sample_w"),
+        ({"constraints": "bad"}, "constraints"),
+        ({"X_fit": x_full, "constraints": cons2}, "constraints"),
+        ({"lam_turn": -0.1}, "lam_turn"),
+        ({"gamma_prior": True}, "gamma_prior"),
+        ({"X_fit": x_full, "w_prior": np.ones(2)}, "w_prior"),
+        ({"turn_diag_weights": np.array([1.0, 0.0, 1.0])}, "turn_diag_weights"),
+        ({"gaussian_priors": ["bad"]}, "GaussianLinearPrior"),
+        ({"X_fit": x_full, "gaussian_priors": [gp2]}, "GaussianLinearPrior"),
+        ({"conic_constraints": ["bad"]}, "ConicRiskConstraint"),
+        ({"X_fit": x_full, "conic_constraints": [cc2]}, "ConicRiskConstraint"),
+        ({"delta_pct": True}, "delta_pct"),
+        ({"delta_pct": 0.0}, "delta_pct"),
+        ({"delta_pct": np.array([0.2, -0.1])}, "delta_pct"),
+        ({"recompute_auto_huber_delta": 1}, "recompute_auto_huber_delta"),
+        ({"effective_sample_size": 0.0}, "effective_sample_size"),
+    ):
+        with pytest.raises(ValueError, match=match):
+            RollingStepSpec(**cast(Any, bad_spec))
+
+
+def test_rolling_result_validation_single_and_multi_period() -> None:
+    diag_in = ResidualDiagnostics(0.95, 0.94, 4.0, 0.2, (0.1, 0.0))
+    diag_oos = ResidualDiagnostics(0.91, 0.89, 5.5, 0.4, (0.05, -0.02))
+
+    base_kwargs: dict[str, object] = {
+        "period_starts": np.array([21, 42], dtype=np.int64),
+        "period_ends": np.array([42, 63], dtype=np.int64),
+        "weights": np.array([[0.6, 0.4], [0.5, 0.5]], dtype=np.float64),
+        "all_period_starts": np.array([0, 21, 42], dtype=np.int64),
+        "all_period_ends": np.array([21, 42, 63], dtype=np.int64),
+        "all_weights": np.array([[0.7, 0.3], [0.6, 0.4], [0.5, 0.5]], dtype=np.float64),
+        "mean_l1_turnover_pp": 20.0,
+        "in_sample_y": np.linspace(-0.01, 0.01, 42, dtype=np.float64),
+        "in_sample_y_hat": np.linspace(-0.01, 0.01, 42, dtype=np.float64),
+        "in_sample_diagnostics": diag_in,
+        "oos_indices": np.arange(42, 63, dtype=np.int64),
+        "oos_y": np.linspace(-0.005, 0.005, 21, dtype=np.float64),
+        "oos_y_hat": np.linspace(-0.005, 0.005, 21, dtype=np.float64),
+        "oos_diagnostics": diag_oos,
+        "solve_ms_per_period": np.array([1.1, 1.3], dtype=np.float64),
+        "median_solve_ms": 1.2,
+        "p95_solve_ms": 1.29,
+        "max_primal_violation": 1e-12,
+        "infeasible_periods": 0,
+        "prior_tensions_per_period": ({"p": 0.2}, {"p": -0.1}),
+    }
+    res = RollingResult(**cast(Any, base_kwargs))
+    assert res.weights.flags.writeable is False
+    assert res.period_starts.flags.writeable is False
+    assert res.oos_indices.shape == (21,)
+
+    # Single evaluated period (M_eval == 1): empty OOS arrays with oos_diagnostics=None
+    single_kwargs = dict(base_kwargs)
+    single_kwargs.update(
+        {
+            "period_starts": np.array([0], dtype=np.int64),
+            "period_ends": np.array([21], dtype=np.int64),
+            "weights": np.array([[0.6, 0.4]], dtype=np.float64),
+            "all_period_starts": np.array([0], dtype=np.int64),
+            "all_period_ends": np.array([21], dtype=np.int64),
+            "all_weights": np.array([[0.6, 0.4]], dtype=np.float64),
+            "mean_l1_turnover_pp": 0.0,
+            "oos_indices": np.empty(0, dtype=np.int64),
+            "oos_y": np.empty(0, dtype=np.float64),
+            "oos_y_hat": np.empty(0, dtype=np.float64),
+            "oos_diagnostics": None,
+            "solve_ms_per_period": np.array([1.0], dtype=np.float64),
+            "prior_tensions_per_period": ({},),
+        }
+    )
+    res_single = RollingResult(**cast(Any, single_kwargs))
+    assert res_single.oos_diagnostics is None
+    assert res_single.oos_y.shape == (0,)
+
+    for bad_res, match in (
+        ({"period_starts": np.array([21.0, 42.0])}, "period_starts"),
+        ({"period_starts": np.array([21], dtype=np.int64)}, "period_starts"),
+        ({"period_starts": np.array([42, 42], dtype=np.int64)}, "period_starts"),
+        ({"all_weights": np.array([[0.6, 0.4]], dtype=np.float64)}, "all_weights"),
+        ({"all_period_starts": np.array([21, 21, 42], dtype=np.int64)}, "all_period_starts"),
+        ({"in_sample_y_hat": np.zeros(10, dtype=np.float64)}, "in_sample_y_hat"),
+        ({"in_sample_diagnostics": "bad"}, "in_sample_diagnostics"),
+        ({"oos_y": np.zeros(10, dtype=np.float64)}, "oos_y"),
+        ({"oos_diagnostics": "bad"}, "oos_diagnostics"),
+        ({"oos_diagnostics": None}, "oos_diagnostics"),
+        ({"solve_ms_per_period": np.array([1.0], dtype=np.float64)}, "solve_ms_per_period"),
+        ({"solve_ms_per_period": np.array([1.0, -0.1], dtype=np.float64)}, "solve_ms_per_period"),
+        ({"infeasible_periods": 4}, "infeasible_periods"),
+        ({"prior_tensions_per_period": ({},)}, "prior_tensions_per_period"),
+        ({"prior_tensions_per_period": ("bad", {})}, "prior_tensions_per_period"),
+    ):
+        bad_case = dict(base_kwargs)
+        bad_case.update(bad_res)
+        with pytest.raises(ValueError, match=match):
+            RollingResult(**cast(Any, bad_case))

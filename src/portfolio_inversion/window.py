@@ -22,9 +22,12 @@ def _validate_window_options(
     both_sw: bool,
     has_conic: bool,
     has_quad_extra: bool,
+    has_delta_pct: bool,
 ) -> None:
     if loss not in ("l2", "huber"):
         raise ValueError(f"loss must be 'l2' or 'huber', got {loss!r}.")
+    if loss == "l2" and has_delta_pct:
+        raise ValueError("delta_pct is only supported when loss='huber'.")
     if solver not in _t.VALID_QP_SOLVERS:
         raise ValueError(f"Unsupported solver '{solver}'; choose from {_t.VALID_QP_SOLVERS}.")
     if both_sw:
@@ -87,6 +90,7 @@ def invert_window(
         both_sw=sample_w is not None and halflife_days is not None,
         has_conic=bool(conic_constraints),
         has_quad_extra=quad_extra,
+        has_delta_pct=delta_pct is not None,
     )
     eff_sw = (
         _reg._normalize_sample_weights(sample_w, w_len, "sample_w")

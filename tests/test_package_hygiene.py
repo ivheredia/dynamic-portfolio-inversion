@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 import portfolio_inversion
@@ -87,3 +88,26 @@ def test_tracked_files_contain_zero_spanish_accented_characters() -> None:
         match = SPANISH_ACCENT_RE.search(text)
         rel = path.relative_to(REPO_ROOT).as_posix()
         assert match is None, f"Spanish character {match.group(0)!r} found in tracked file {rel}"
+
+
+def test_ruff_format_check_and_examples_zero_type_ignores() -> None:
+    targets = ["src", "tests"]
+    examples_dir = REPO_ROOT / "examples"
+    if examples_dir.is_dir():
+        targets.append("examples")
+
+    proc = subprocess.run(
+        [sys.executable, "-m", "ruff", "format", "--check", *targets],
+        cwd=str(REPO_ROOT),
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert proc.returncode == 0, f"ruff format --check failed:\n{proc.stdout}\n{proc.stderr}"
+
+    if examples_dir.is_dir():
+        example_files = sorted(examples_dir.rglob("*.py"))
+        assert len(example_files) >= 1
+        for py_file in example_files:
+            content = py_file.read_text(encoding="utf-8")
+            assert TYPE_IGNORE_RE.search(content) is None, f"Forbidden type-ignore directive in {py_file}"

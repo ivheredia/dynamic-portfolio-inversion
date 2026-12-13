@@ -42,7 +42,7 @@ def resolve_huber_delta(
         res_pct = (y_arr - x_arr @ w_arr) * scale
         mad = float(np.median(np.abs(res_pct - float(np.median(res_pct)))))
         return np.full(
-            w_len, float(max(HUBER_GAUSSIAN_95_EFFICIENCY_K * NORMAL_CONSISTENT_MAD_FACTOR * mad, _HUBER_FLOOR))
+            w_len, float(max(HUBER_GAUSSIAN_95_EFFICIENCY_K * (NORMAL_CONSISTENT_MAD_FACTOR * mad), _HUBER_FLOOR))
         )
     if isinstance(delta_pct, (bool, np.bool_)):
         raise ValueError("delta_pct must be a positive real scalar or 1D array, not bool.")
