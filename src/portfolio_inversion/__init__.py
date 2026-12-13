@@ -6,6 +6,7 @@ from portfolio_inversion import diagnostics as _diag
 from portfolio_inversion import huber_socp as _hs
 from portfolio_inversion import qp_solvers as _qp
 from portfolio_inversion import regularization as _reg
+from portfolio_inversion.rolling import invert_rolling
 from portfolio_inversion.types import (
     VALID_INFEASIBLE_POLICIES,
     VALID_PENALTY_METRICS,
@@ -100,6 +101,7 @@ __all__ = [
     "compute_r2_scores",
     "compute_residual_diagnostics",
     "compute_sample_weights",
+    "invert_rolling",
     "invert_window",
     "psd_sqrt_factor",
     "resolve_huber_delta",
