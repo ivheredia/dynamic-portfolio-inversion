@@ -814,4 +814,3 @@ def test_assemble_regularization_terms_shared_helper_exact_parity() -> None:
     )
     assert np.allclose(0.5 * (p_reg + p_reg.T), p_qp - 2.0 * h_fit, atol=1e-13)
     assert float(np.max(np.abs(q_reg - q_qp))) == 0.0
-

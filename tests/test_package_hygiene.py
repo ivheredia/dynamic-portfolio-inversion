@@ -11,8 +11,7 @@ import portfolio_inversion
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 SPANISH_ACCENT_RE = re.compile(
-    "[\u00e1\u00e9\u00ed\u00f3\u00fa\u00f1\u00fc"
-    "\u00c1\u00c9\u00cd\u00d3\u00da\u00d1\u00dc\u00bf\u00a1]"
+    "[\u00e1\u00e9\u00ed\u00f3\u00fa\u00f1\u00fc\u00c1\u00c9\u00cd\u00d3\u00da\u00d1\u00dc\u00bf\u00a1]"
 )
 TYPE_IGNORE_RE = re.compile(r"#\s*type:\s*ignore")
 

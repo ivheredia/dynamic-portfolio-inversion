@@ -74,10 +74,12 @@ def _require_matrix(
 @dataclass(frozen=True, slots=True)
 class LinearConstraints:
     """Linear equality ``A_eq @ w == b_eq`` and inequality ``G_ineq @ w <= h_ineq`` constraints."""
+
     A_eq: FloatArray
     b_eq: FloatArray
     G_ineq: FloatArray
     h_ineq: FloatArray
+
     def __post_init__(self) -> None:
         a_eq, g_in = (_to_f64(m, n, _MAT, copy=True) for m, n in ((self.A_eq, "A_eq"), (self.G_ineq, "G_ineq")))
         b_eq, h_in = (_to_f64(v, n, _VEC, copy=True) for v, n in ((self.b_eq, "b_eq"), (self.h_ineq, "h_ineq")))
@@ -101,12 +103,14 @@ class LinearConstraints:
 @dataclass(frozen=True, slots=True)
 class GaussianLinearPrior:
     """Soft Bayesian Gaussian linear prior ``a_vec @ w ~ N(target, sigma^2)``."""
+
     name: str
     a_vec: FloatArray
     target: float
     sigma: float
     sig_eps: float
     weight_mult: float = 1.0
+
     def __post_init__(self) -> None:
         _require_text(self.name, "name")
         object.__setattr__(self, "a_vec", _require_vector(self.a_vec, "a_vec", copy=True))
@@ -119,11 +123,13 @@ class GaussianLinearPrior:
 @dataclass(frozen=True, slots=True)
 class ConicRiskConstraint:
     """Ellipsoidal second-order cone risk bound ``||L_factor @ (w - w_center)||_2 <= sigma_cap [+ s]``."""
+
     L_factor: FloatArray
     sigma_cap: float
     w_center: FloatArray | None = None
     soft_slack_penalty: float | None = None
     name: str = "socp_risk"
+
     def __post_init__(self) -> None:
         _require_text(self.name, "name")
         l_mat = _require_matrix(self.L_factor, "L_factor", copy=True)
@@ -148,6 +154,7 @@ class ConicRiskConstraint:
 @dataclass(frozen=True, slots=True)
 class ConicDiagnostics:
     """Solver diagnostics for second-order cone risk-constrained solves."""
+
     status: str
     solve_ms: float
     max_cone_violation: float
@@ -155,6 +162,7 @@ class ConicDiagnostics:
     binding_count: int
     dual_z_norm: float = 0.0
     complementarity_residual: float = 0.0
+
     def __post_init__(self) -> None:
         _require_text(self.status, "status")
         for field in ("solve_ms", "max_cone_violation", "max_slack_pct", "dual_z_norm", "complementarity_residual"):
@@ -169,6 +177,7 @@ class ConicDiagnostics:
 @dataclass(frozen=True, slots=True)
 class WindowResult:
     """Single-window convex weight inversion result and diagnostics."""
+
     weights: FloatArray
     status: str
     solve_ms: float
@@ -177,6 +186,7 @@ class WindowResult:
     prior_tensions: dict[str, float]
     resolved_huber_delta_pct: float | None = None
     conic_diagnostics: ConicDiagnostics | None = None
+
     def __post_init__(self) -> None:
         _require_text(self.status, "status")
         object.__setattr__(self, "weights", _require_vector(self.weights, "weights", copy=True))

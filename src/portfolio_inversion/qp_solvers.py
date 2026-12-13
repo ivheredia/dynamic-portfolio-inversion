@@ -54,8 +54,13 @@ def _clarabel_settings(tol: float, static_reg: float | None = None) -> clarabel.
 
 
 def _run_clarabel(
-    p_sp: sparse.csc_matrix, q_vec: NDArray[np.float64], a_sp: sparse.csc_matrix,
-    b_vec: NDArray[np.float64], cones: list[object], tol: float, label: str,
+    p_sp: sparse.csc_matrix,
+    q_vec: NDArray[np.float64],
+    a_sp: sparse.csc_matrix,
+    b_vec: NDArray[np.float64],
+    cones: list[object],
+    tol: float,
+    label: str,
 ) -> NDArray[np.float64]:
     res = clarabel.DefaultSolver(p_sp, q_vec, a_sp, b_vec, cones, _clarabel_settings(tol)).solve()
     if str(res.status) == "AlmostSolved":
@@ -65,7 +70,9 @@ def _run_clarabel(
     return np.asarray(res.x, dtype=np.float64).ravel()
 
 
-def solve_qp_clarabel(P: NDArray[np.float64], q: NDArray[np.float64], constraints: LinearConstraints) -> NDArray[np.float64]:
+def solve_qp_clarabel(
+    P: NDArray[np.float64], q: NDArray[np.float64], constraints: LinearConstraints
+) -> NDArray[np.float64]:
     """Solve canonical QP ``min 0.5 w^T P w + q^T w`` using Clarabel interior-point conic solver."""
     p_sym, q_arr = _validate_qp_inputs(P, q, constraints)
     cones: list[object] = []
@@ -78,25 +85,41 @@ def solve_qp_clarabel(P: NDArray[np.float64], q: NDArray[np.float64], constraint
     return _run_clarabel(sparse.csc_matrix(np.triu(p_sym)), q_arr, a_sp, b_vec, cones, _CLARABEL_QP_TOL, "QP")
 
 
-def solve_qp_scipy(P: NDArray[np.float64], q: NDArray[np.float64], constraints: LinearConstraints) -> NDArray[np.float64]:
+def solve_qp_scipy(
+    P: NDArray[np.float64], q: NDArray[np.float64], constraints: LinearConstraints
+) -> NDArray[np.float64]:
     """Solve canonical QP ``min 0.5 w^T P w + q^T w`` using SciPy SLSQP sequential quadratic programming."""
     p_sym, q_arr = _validate_qp_inputs(P, q, constraints)
     x0 = np.full(len(q_arr), 1.0 / len(q_arr), dtype=np.float64)
     cons: list[dict[str, object]] = []
     if len(constraints.b_eq):
-        cons.append({"type": "eq", "fun": lambda w: constraints.A_eq @ w - constraints.b_eq, "jac": lambda _w: constraints.A_eq})
+        cons.append(
+            {"type": "eq", "fun": lambda w: constraints.A_eq @ w - constraints.b_eq, "jac": lambda _w: constraints.A_eq}
+        )
     if len(constraints.h_ineq):
-        cons.append({"type": "ineq", "fun": lambda w: constraints.h_ineq - constraints.G_ineq @ w, "jac": lambda _w: -constraints.G_ineq})
+        cons.append(
+            {
+                "type": "ineq",
+                "fun": lambda w: constraints.h_ineq - constraints.G_ineq @ w,
+                "jac": lambda _w: -constraints.G_ineq,
+            }
+        )
     res = minimize(
-        lambda w: 0.5 * float(w @ p_sym @ w) + float(q_arr @ w), x0, jac=lambda w: p_sym @ w + q_arr,
-        method="SLSQP", constraints=cons, options={"ftol": _SLSQP_FTOL, "maxiter": _SLSQP_MAXITER},
+        lambda w: 0.5 * float(w @ p_sym @ w) + float(q_arr @ w),
+        x0,
+        jac=lambda w: p_sym @ w + q_arr,
+        method="SLSQP",
+        constraints=cons,
+        options={"ftol": _SLSQP_FTOL, "maxiter": _SLSQP_MAXITER},
     )
     if not res.success:
         raise RuntimeError(f"SciPy SLSQP failed: {res.message}")
     return np.asarray(res.x, dtype=np.float64).ravel()
 
 
-def solve_qp_osqp(P: NDArray[np.float64], q: NDArray[np.float64], constraints: LinearConstraints) -> NDArray[np.float64]:
+def solve_qp_osqp(
+    P: NDArray[np.float64], q: NDArray[np.float64], constraints: LinearConstraints
+) -> NDArray[np.float64]:
     """Solve canonical QP ``min 0.5 w^T P w + q^T w`` using OSQP ADMM with high-accuracy polishing."""
     p_sym, q_arr = _validate_qp_inputs(P, q, constraints)
     try:
@@ -109,8 +132,16 @@ def solve_qp_osqp(P: NDArray[np.float64], q: NDArray[np.float64], constraints: L
     prob = osqp.OSQP()
     try:
         prob.setup(
-            sparse.csc_matrix(np.triu(p_sym)), q_arr, a_sp, l_vec, u_vec,
-            verbose=False, eps_abs=_OSQP_TOL, eps_rel=_OSQP_TOL, polishing=True, max_iter=_OSQP_MAX_ITER,
+            sparse.csc_matrix(np.triu(p_sym)),
+            q_arr,
+            a_sp,
+            l_vec,
+            u_vec,
+            verbose=False,
+            eps_abs=_OSQP_TOL,
+            eps_rel=_OSQP_TOL,
+            polishing=True,
+            max_iter=_OSQP_MAX_ITER,
         )
         res = prob.solve(**dict.fromkeys(inspect.signature(prob.solve).parameters.keys() & {"raise_error"}, False))
     except (ValueError, osqp.OSQPException) as exc:
@@ -120,7 +151,9 @@ def solve_qp_osqp(P: NDArray[np.float64], q: NDArray[np.float64], constraints: L
     return np.asarray(res.x, dtype=np.float64).ravel()
 
 
-def solve_qp_cvxopt(P: NDArray[np.float64], q: NDArray[np.float64], constraints: LinearConstraints) -> NDArray[np.float64]:
+def solve_qp_cvxopt(
+    P: NDArray[np.float64], q: NDArray[np.float64], constraints: LinearConstraints
+) -> NDArray[np.float64]:
     """Solve canonical QP ``min 0.5 w^T P w + q^T w`` using CVXOPT primal-dual interior-point solver."""
     p_sym, q_arr = _validate_qp_inputs(P, q, constraints)
     try:
@@ -131,7 +164,13 @@ def solve_qp_cvxopt(P: NDArray[np.float64], q: NDArray[np.float64], constraints:
     h_arg = cvxopt.matrix(constraints.h_ineq) if len(constraints.h_ineq) else None
     a_arg = cvxopt.matrix(constraints.A_eq) if len(constraints.b_eq) else None
     b_arg = cvxopt.matrix(constraints.b_eq) if len(constraints.b_eq) else None
-    opts = {**cvxopt.solvers.options, "show_progress": False, "abstol": _CVXOPT_TOL, "reltol": _CVXOPT_TOL, "feastol": _CVXOPT_TOL}
+    opts = {
+        **cvxopt.solvers.options,
+        "show_progress": False,
+        "abstol": _CVXOPT_TOL,
+        "reltol": _CVXOPT_TOL,
+        "feastol": _CVXOPT_TOL,
+    }
     try:
         sol = cvxopt.solvers.qp(cvxopt.matrix(p_sym), cvxopt.matrix(q_arr), g_arg, h_arg, a_arg, b_arg, options=opts)
     except (ValueError, ArithmeticError) as exc:
@@ -142,7 +181,10 @@ def solve_qp_cvxopt(P: NDArray[np.float64], q: NDArray[np.float64], constraints:
 
 
 _SOLVER_REGISTRY: Final[dict[QpSolverName, _QpBackendFn]] = {
-    "clarabel": solve_qp_clarabel, "scipy_slsqp": solve_qp_scipy, "osqp": solve_qp_osqp, "cvxopt": solve_qp_cvxopt,
+    "clarabel": solve_qp_clarabel,
+    "scipy_slsqp": solve_qp_scipy,
+    "osqp": solve_qp_osqp,
+    "cvxopt": solve_qp_cvxopt,
 }
 
 
@@ -156,9 +198,16 @@ def solve_qp(
 
 
 def solve_l1_turnover_clarabel(
-    X_win: NDArray[np.float64], y_win: NDArray[np.float64], constraints: LinearConstraints,
-    w_prev: NDArray[np.float64], lam1: float, *, sample_w: NDArray[np.float64] | None = None,
-    gamma_prior: float = 0.0, w_prior: NDArray[np.float64] | None = None, return_scale: float = 100.0,
+    X_win: NDArray[np.float64],
+    y_win: NDArray[np.float64],
+    constraints: LinearConstraints,
+    w_prev: NDArray[np.float64],
+    lam1: float,
+    *,
+    sample_w: NDArray[np.float64] | None = None,
+    gamma_prior: float = 0.0,
+    w_prior: NDArray[np.float64] | None = None,
+    return_scale: float = 100.0,
 ) -> NDArray[np.float64]:
     """Solve tracking-error QP with sparse L1 turnover penalty ``lam1 * ||w - w_prev||_1`` via Clarabel."""
     if not isinstance(constraints, LinearConstraints):
@@ -177,11 +226,18 @@ def solve_l1_turnover_clarabel(
     n_eq, n_in, eye_k = len(constraints.b_eq), len(constraints.h_ineq), np.eye(k, dtype=np.float64)
     a_zero = np.vstack([np.hstack([constraints.A_eq, np.zeros((n_eq, 2 * k))]), np.hstack([eye_k, -eye_k, eye_k])])
     b_zero = np.concatenate([constraints.b_eq, w_prev_arr])
-    a_nn = np.vstack([np.hstack([constraints.G_ineq, np.zeros((n_in, 2 * k))]), np.hstack([np.zeros((2 * k, k)), -np.eye(2 * k)])])
+    a_nn = np.vstack(
+        [np.hstack([constraints.G_ineq, np.zeros((n_in, 2 * k))]), np.hstack([np.zeros((2 * k, k)), -np.eye(2 * k)])]
+    )
     b_nn = np.concatenate([constraints.h_ineq, np.zeros(2 * k, dtype=np.float64)])
     cones: list[object] = [clarabel.ZeroConeT(len(b_zero)), clarabel.NonnegativeConeT(len(b_nn))]
     x_full = _run_clarabel(
-        sparse.csc_matrix(np.triu(p_full)), q_full, sparse.csc_matrix(np.vstack([a_zero, a_nn])),
-        np.concatenate([b_zero, b_nn]), cones, _CLARABEL_L1_TOL, "L1 turnover",
+        sparse.csc_matrix(np.triu(p_full)),
+        q_full,
+        sparse.csc_matrix(np.vstack([a_zero, a_nn])),
+        np.concatenate([b_zero, b_nn]),
+        cones,
+        _CLARABEL_L1_TOL,
+        "L1 turnover",
     )
     return np.asarray(x_full[:k], dtype=np.float64).ravel()
