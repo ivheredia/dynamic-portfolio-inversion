@@ -37,13 +37,24 @@ _MASK_TOKEN: Final[str] = "<CLOCK_MS>"
 
 VERIFIED_BENCHMARK_REFERENCES: Final[tuple[str, ...]] = (
     (
-        "Dimson, E. (1979). Risk measurement when shares are subject to infrequent trading. "
-        "*Journal of Financial Economics*, 7(2), 197–226. https://doi.org/10.1016/0304-405X(79)90013-8"
+        "Sharpe, W. F. (1992). Asset allocation: Management style and performance measurement. "
+        "*The Journal of Portfolio Management*, 18(2), 7–19. https://doi.org/10.3905/jpm.1992.409394"
     ),
     (
-        "Fung, W., & Hsieh, D. A. (1997). Empirical characteristics of dynamic trading strategies: "
-        "The case of hedge funds. *The Review of Financial Studies*, 10(2), 275–302. "
-        "https://doi.org/10.1093/rfs/10.2.275"
+        "Lobosco, A., & DiBartolomeo, D. (1997). Approximating the confidence intervals for Sharpe style weights. "
+        "*Financial Analysts Journal*, 53(4), 80–85. https://doi.org/10.2469/faj.v53.n4.2103"
+    ),
+    (
+        "ter Horst, J. R., Nijman, T. E., & de Roon, F. A. (2004). Evaluating style analysis. "
+        "*Journal of Empirical Finance*, 11(1), 29–53. https://doi.org/10.1016/j.jempfin.2002.12.003"
+    ),
+    (
+        "Scholes, M., & Williams, J. (1977). Estimating betas from nonsynchronous data. "
+        "*Journal of Financial Economics*, 5(3), 309–327. https://doi.org/10.1016/0304-405X(77)90041-1"
+    ),
+    (
+        "Dimson, E. (1979). Risk measurement when shares are subject to infrequent trading. "
+        "*Journal of Financial Economics*, 7(2), 197–226. https://doi.org/10.1016/0304-405X(79)90013-8"
     ),
     (
         "Getmansky, M., Lo, A. W., & Makarov, I. (2004). An econometric model of serial correlation and "
@@ -51,18 +62,21 @@ VERIFIED_BENCHMARK_REFERENCES: Final[tuple[str, ...]] = (
         "https://doi.org/10.1016/j.jfineco.2004.04.001"
     ),
     (
-        "Goulart, P. J., & Chen, Y. (2026). Clarabel: An interior-point solver for conic programs with "
-        "quadratic objectives. *Mathematical Programming Computation*, 18(4), 1279–1361. "
-        "https://doi.org/10.1007/s12532-026-00320-7"
-    ),
-    (
         "Huber, P. J. (1964). Robust estimation of a location parameter. "
         "*The Annals of Mathematical Statistics*, 35(1), 73–101. https://doi.org/10.1214/aoms/1177703732"
     ),
-    "Kish, L. (1965). *Survey Sampling*. John Wiley & Sons, New York. ISBN 0-471-48900-X.",
     (
-        "Ledoit, O., & Wolf, M. (2004). A well-conditioned estimator for large-dimensional covariance matrices. "
-        "*Journal of Multivariate Analysis*, 88(2), 365–411. https://doi.org/10.1016/S0047-259X(03)00096-4"
+        "Fung, W., & Hsieh, D. A. (1997). Empirical characteristics of dynamic trading strategies: "
+        "The case of hedge funds. *The Review of Financial Studies*, 10(2), 275–302. "
+        "https://doi.org/10.1093/rfs/10.2.275"
+    ),
+    (
+        "Swinkels, L., & Van der Sluis, P. J. (2006). Return-based style analysis with time-varying exposures. "
+        "*The European Journal of Finance*, 12(6–7), 529–552. https://doi.org/10.1080/13518470500248508"
+    ),
+    (
+        "Mamaysky, H., Spiegel, M., & Zhang, H. (2008). Estimating the dynamics of mutual fund alphas and betas. "
+        "*The Review of Financial Studies*, 21(1), 233–264. https://doi.org/10.1093/rfs/hhm049"
     ),
     (
         "Lobo, M. S., Vandenberghe, L., Boyd, S., & Lebret, H. (1998). Applications of second-order cone "
@@ -70,30 +84,9 @@ VERIFIED_BENCHMARK_REFERENCES: Final[tuple[str, ...]] = (
         "https://doi.org/10.1016/S0024-3795(98)10032-0"
     ),
     (
-        "Lobosco, A., & DiBartolomeo, D. (1997). Approximating the confidence intervals for Sharpe style weights. "
-        "*Financial Analysts Journal*, 53(4), 80–85. https://doi.org/10.2469/faj.v53.n4.2103"
-    ),
-    (
-        "MacKinnon, J. G., & White, H. (1985). Some heteroskedasticity-consistent covariance matrix estimators "
-        "with improved finite sample properties. *Journal of Econometrics*, 29(3), 305–325. "
-        "https://doi.org/10.1016/0304-4076(85)90158-7"
-    ),
-    (
-        "Mamaysky, H., Spiegel, M., & Zhang, H. (2008). Estimating the dynamics of mutual fund alphas and betas. "
-        "*The Review of Financial Studies*, 21(1), 233–264. https://doi.org/10.1093/rfs/hhm049"
-    ),
-    (
-        "Newey, W. K., & West, K. D. (1987). A simple, positive semi-definite, heteroskedasticity and "
-        "autocorrelation consistent covariance matrix. *Econometrica*, 55(3), 703–708. "
-        "https://doi.org/10.2307/1913610"
-    ),
-    (
-        "Scholes, M., & Williams, J. (1977). Estimating betas from nonsynchronous data. "
-        "*Journal of Financial Economics*, 5(3), 309–327. https://doi.org/10.1016/0304-405X(77)90041-1"
-    ),
-    (
-        "Sharpe, W. F. (1992). Asset allocation: Management style and performance measurement. "
-        "*The Journal of Portfolio Management*, 18(2), 7–19. https://doi.org/10.3905/jpm.1992.409394"
+        "Goulart, P. J., & Chen, Y. (2026). Clarabel: An interior-point solver for conic programs with "
+        "quadratic objectives. *Mathematical Programming Computation*, 18(4), 1279–1361. "
+        "https://doi.org/10.1007/s12532-026-00320-7"
     ),
     (
         "Stellato, B., Banjac, G., Goulart, P., Bemporad, A., & Boyd, S. (2020). OSQP: An operator splitting "
@@ -101,12 +94,19 @@ VERIFIED_BENCHMARK_REFERENCES: Final[tuple[str, ...]] = (
         "https://doi.org/10.1007/s12532-020-00179-2"
     ),
     (
-        "Swinkels, L., & Van der Sluis, P. J. (2006). Return-based style analysis with time-varying exposures. "
-        "*The European Journal of Finance*, 12(6–7), 529–552. https://doi.org/10.1080/13518470500248508"
+        "Ledoit, O., & Wolf, M. (2004). A well-conditioned estimator for large-dimensional covariance matrices. "
+        "*Journal of Multivariate Analysis*, 88(2), 365–411. https://doi.org/10.1016/S0047-259X(03)00096-4"
+    ),
+    "Kish, L. (1965). *Survey Sampling*. John Wiley & Sons, New York. ISBN 0-471-48900-X.",
+    (
+        "MacKinnon, J. G., & White, H. (1985). Some heteroskedasticity-consistent covariance matrix estimators "
+        "with improved finite sample properties. *Journal of Econometrics*, 29(3), 305–325. "
+        "https://doi.org/10.1016/0304-4076(85)90158-7"
     ),
     (
-        "ter Horst, J. R., Nijman, T. E., & de Roon, F. A. (2004). Evaluating style analysis. "
-        "*Journal of Empirical Finance*, 11(1), 29–53. https://doi.org/10.1016/j.jempfin.2002.12.003"
+        "Newey, W. K., & West, K. D. (1987). A simple, positive semi-definite, heteroskedasticity and "
+        "autocorrelation consistent covariance matrix. *Econometrica*, 55(3), 703–708. "
+        "https://doi.org/10.2307/1913610"
     ),
 )
 
@@ -188,10 +188,10 @@ def _format_study1_section(study: AblationStudyResult, rep_dataset: SyntheticFun
         "",
         (
             "| Method | Role | Weight MAE Mean +/- SD (pp) | MAE [P10, P50, P90] (pp) | Weight RMSE (pp) "
-            "| Curve 4-Node MAE (pp) | FX Overlay MAE (pp) | Mean L1 Turnover (pp) | OOS Adj. R2 | OOS TE (bps) "
-            "| Paired Win vs RBSA (%) |"
+            "| Curve 4-Node MAE (pp) | FX Overlay MAE (pp) | Mean L1 Turnover (pp) | IS Adj. R2 | OOS Adj. R2 "
+            "| OOS TE (bps) | Paired Win vs RBSA (%) |"
         ),
-        "| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+        "| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for row in study.rows:
         role = "Neg. Control" if row.is_negative_control else "Estimator"
@@ -200,7 +200,8 @@ def _format_study1_section(study: AblationStudyResult, rep_dataset: SyntheticFun
         lines.append(
             f"| {row.method} | {role} | {mae_mean_sd} | {mae_quantiles} | {row.mean_rmse_pp:.2f} "
             f"| {row.mean_curve_mae_pp:.2f} | {row.mean_fx_mae_pp:.2f} | {row.mean_turnover_pp:.2f} "
-            f"| {row.mean_oos_r2_adj:.4f} | {row.mean_oos_te_bps:.2f} | {row.paired_win_rate_vs_rbsa_pct:.1f} |"
+            f"| {row.mean_is_r2_adj:.4f} | {row.mean_oos_r2_adj:.4f} | {row.mean_oos_te_bps:.2f} "
+            f"| {row.paired_win_rate_vs_rbsa_pct:.1f} |"
         )
     lines.extend(
         [
@@ -413,7 +414,8 @@ def _format_study5_section(study: SocpCrisisStudyResult) -> str:
             f"Simulates `{study.n_eval_periods}` sequential out-of-sample periods (`seed={study.seed}`) under an "
             f"institutional invested mandate (`Cash / T-Bills <= {cash_cap_pct:.0f}%`, requiring at least "
             f"`{100.0 - cash_cap_pct:.0f}%` allocation to risky assets) with ex-ante daily volatility budget "
-            f"$\\sigma_{{\\text{{cap}}}} = {study.sigma_cap_bps:.2f}$ bps (origin-centered, zero oracle centering). "
+            f"$\\sigma_{{\\text{{cap}}}} = {study.sigma_cap_bps:.2f}$ bps (origin-centered cone, $w_{{c,0}} = 0$, "
+            f"blind to true holdings). "
             f"During evaluation periods `P{study.crisis_start_eval_period}..P{study.crisis_end_eval_period}`, "
             f"exogenous market volatility surges `{study.crisis_vol_multiplier:.1f}x` (`peak true portfolio vol = "
             f"{peak_true:.1f} bps`), driving every feasible simplex-and-box portfolio above $\\sigma_{{\\text{{cap}}}}$. "
@@ -421,7 +423,7 @@ def _format_study5_section(study: SocpCrisisStudyResult) -> str:
         "",
         (
             "| Cone Specification | Infeasible Crashes | Peak Realized Vol (bps) | Calm-Regime Max Slack (%) "
-            f"| Calm Max |Delta w| vs Unconstrained | Max KKT Complementarity | {study.n_eval_periods}-Period Weight MAE (pp) |"
+            f"| Calm Max Abs. Weight Diff | Max KKT Complementarity | {study.n_eval_periods}-Period Weight MAE (pp) |"
         ),
         "| :--- | ---: | ---: | ---: | ---: | ---: | ---: |",
         (
@@ -456,7 +458,7 @@ def _format_study6_section(study: SolverBenchmarkResult) -> str:
         "### Table 6A: Cross-Solver Primal Agreement & Solve Latency",
         "",
         (
-            "| Problem | Solver | Median Solve (ms) | P95 Solve (ms) | Max |w - w_CVXOPT| "
+            "| Problem | Solver | Median Solve (ms) | P95 Solve (ms) | Max Abs. Diff vs CVXOPT "
             "| Agreement Digits | Max Primal Violation |"
         ),
         "| :--- | :--- | ---: | ---: | ---: | ---: | ---: |",
@@ -533,7 +535,7 @@ def _format_negative_controls_section(bundle: FullBenchmarkBundle) -> str:
                 f"{crisis.short_rate_cap * _PCT_SCALE:.0f}%`), a `2.5x` volatility surge renders hard `SOCP` cones "
                 f"`PrimalInfeasible` in **`{crisis.hard_infeasible_count}` periods**, whereas exact `L1 + L2` "
                 f"soft-slack relaxation incurs **`{crisis.soft_infeasible_count}` crashes** while remaining inactive "
-                f"(`{crisis.calm_max_slack_pct:.4f}%` slack, `max |Delta w| = {crisis.calm_max_weight_diff_vs_nosocp:.2e}`) "
+                f"(`{crisis.calm_max_slack_pct:.4f}%` slack, `max abs. weight diff = {crisis.calm_max_weight_diff_vs_nosocp:.2e}`) "
                 "in calm windows. Likewise, classical homoskedastic chi-square break tests suffer "
                 f"**`{brk_01.classical_chi2_null_false_alarm_pct:.1f}%`** Type-I false alarms at nominal `alpha = 1.0%` "
                 f"under Student-`t(nu=4)` tails and `T+1` MA(1) residuals, versus **`{brk_01.lm_hac_null_false_alarm_pct:.1f}%`** "
@@ -544,10 +546,16 @@ def _format_negative_controls_section(bundle: FullBenchmarkBundle) -> str:
 
 
 def _format_references_section() -> str:
-    lines = ["## References", ""]
-    for citation in VERIFIED_BENCHMARK_REFERENCES:
-        lines.append(f"- {citation}")
-    return "\n".join(lines)
+    return "\n".join(
+        [
+            "## References",
+            "",
+            (
+                "Full bibliographic citations for all referenced works are listed in order of appearance in "
+                "[README.md#references](../README.md#references)."
+            ),
+        ]
+    )
 
 
 def format_benchmarks_markdown(bundle: FullBenchmarkBundle) -> str:
@@ -562,7 +570,7 @@ def format_benchmarks_markdown(bundle: FullBenchmarkBundle) -> str:
         (
             f"This report is deterministically generated and verified via `python -m benchmarks.run_suite "
             f"--mode {bundle.mode}` (`base_seed={bundle.base_seed}`, 100% non-circular synthetic market laboratory, "
-            "zero oracle access to true portfolio weights)."
+            "blind to unobserved true portfolio weights)."
         ),
         "",
         "## Executive Summary",
@@ -596,36 +604,62 @@ def format_benchmarks_markdown(bundle: FullBenchmarkBundle) -> str:
             "median QP latencies through `K = 40` assets."
         ),
         "",
-        "### Calibration Boundary (Zero Oracle Access)",
+        "### Online Auto-Calibration vs. User-Configurable Structural Arguments",
         "",
         (
-            "- **Causally Auto-Calibrated Online Parameters (Zero Oracle Access to $w_m^\\ast$):** Turnover "
-            "regularization $\\lambda_m$, `CovBlend` shrinkage weight $\\eta_m$, rolling Auto-MAD Huber threshold "
-            "$\\delta_m$, rolling normal-consistent Bayesian residual scale $\\hat{\\sigma}_{\\varepsilon,m}$, and "
-            "`LM-HAC` structural-break relaxation are calibrated online at each evaluation period $m$ strictly from "
-            "past observable returns $(X, y)$ alone."
+            "- **Online Auto-Calibrated Parameters (From Past Returns Alone, Blind to True Holdings $w_m^\\ast$):** "
+            "Turnover regularization $\\lambda_m$, `CovBlend` shrinkage intensity $\\eta_m$, rolling Auto-MAD Huber "
+            "threshold $\\delta_m$, normal-consistent residual scale $\\hat{\\sigma}_{\\varepsilon,m}$, and `LM-HAC` "
+            "structural-break relaxation are calibrated online at each period $m$ strictly from past observable "
+            "returns $(X, y)$."
         ),
         (
-            "- **Fixed Structural Institutional Meta-Parameters:** Rolling horizon $W = 126$ trading days, exponential "
-            "decay half-life $h = 35$ trading days, multiday compounding block length $k = 2$ days, candidate `OOS-CV` "
-            "search grids, and nominal break-test significance level $\\alpha$ remain fixed by institutional design "
-            "across all seeds and regimes."
+            "- **User-Configurable Structural Arguments (Held Constant at Defaults Across Benchmark Seeds):** "
+            "Window length $W$ (default $126$ trading days), exponential decay half-life $h$ (default $35$ trading "
+            "days), multiday block length $k$ (default $2$ days in dynamic benchmarks), candidate `OOS-CV` grids, "
+            "and nominal break-test level $\\alpha$ are user-configurable API arguments; they are not auto-tuned "
+            "online and are held constant at their default institutional values across all benchmark seeds and regimes."
         ),
         "",
         f"### Representative Single-Fund Panel (`seed={bundle.base_seed}`, `kappa = {bundle.representative_dataset.condition_number:,.0f}`)",
         "",
         rep_table,
         "",
-        "## Reproducibility & Zero-Drift Verification",
+        "## Reproducibility, Quality Gates & Numerical Guarantees",
+        "",
+        (
+            "- **Strict Static Typing:** PEP 561 `py.typed` package verified under "
+            "`mypy --strict src tests examples benchmarks` with `0` `# type: ignore` directives across `src/`, "
+            "`examples/`, and `benchmarks/`."
+        ),
+        (
+            "- **Fail-Closed IEEE-754 Boundary Validation:** Rejects `NaN`, `+/-Inf`, dimension mismatches, "
+            "non-positive scales, and boolean-as-numeric inputs at every public API boundary."
+        ),
+        (
+            "- **Property-Based Causal Prefix Invariance:** `Hypothesis` suites verify strict prefix invariance "
+            "($\\max |\\Delta \\hat{w}_m| = 0$ when future returns $t > e_m$ are arbitrarily perturbed), daily "
+            "funded simplex conservation, and four-solver optimality parity."
+        ),
+        (
+            "- **Deterministic `0 px`-Overlap SVG & Table Sync:** Automated gates execute all `README.md` Python "
+            "snippets, enforce verbatim Markdown table and bibliography parity, and audit pure-vector SVG figures "
+            "for `0 px` text collisions."
+        ),
         "",
         "```bash",
-        "# Fast CI validation (< 8 seconds, 4 seeds)",
+        "# Static formatting, linting, strict typing, and 100% branch-coverage unit/property suite",
+        ".venv/bin/ruff format --check --no-cache .",
+        ".venv/bin/ruff check --no-cache .",
+        ".venv/bin/mypy --strict src tests examples benchmarks",
+        ".venv/bin/pytest --cov=portfolio_inversion --cov-branch --cov-fail-under=100 -v",
+        "",
+        "# Single-fund reproducible benchmark (< 1 second) and fast 4-seed CI suite (< 8 seconds)",
+        ".venv/bin/python examples/collinear_curve_benchmark.py",
         ".venv/bin/python -m benchmarks.run_suite --mode quick --output-dir /tmp/dpi_quick_bench",
         "",
-        "# Full 50-seed canonical benchmark regeneration (writes docs/BENCHMARKS.md and docs/assets/fig1..5.svg)",
+        "# Full 50-seed canonical benchmark regeneration and strict zero-drift sync check",
         ".venv/bin/python -m benchmarks.run_suite --mode full",
-        "",
-        "# Strict character-for-character and deterministic SVG sync check (CI / pre-release gate)",
         ".venv/bin/python -m benchmarks.run_suite --mode full --check",
         "```",
         "",

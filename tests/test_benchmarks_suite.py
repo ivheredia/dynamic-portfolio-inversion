@@ -87,6 +87,101 @@ EXPECTED_ABLATION_METHODS: tuple[str, ...] = (
 )
 
 
+EXPECTED_VERIFIED_REFERENCE_PREFIXES: tuple[str, ...] = (
+    "Sharpe, W. F. (1992).",
+    "Lobosco, A., & DiBartolomeo, D. (1997).",
+    "ter Horst, J. R., Nijman, T. E., & de Roon, F. A. (2004).",
+    "Scholes, M., & Williams, J. (1977).",
+    "Dimson, E. (1979).",
+    "Getmansky, M., Lo, A. W., & Makarov, I. (2004).",
+    "Huber, P. J. (1964).",
+    "Fung, W., & Hsieh, D. A. (1997).",
+    "Swinkels, L., & Van der Sluis, P. J. (2006).",
+    "Mamaysky, H., Spiegel, M., & Zhang, H. (2008).",
+    "Lobo, M. S., Vandenberghe, L., Boyd, S., & Lebret, H. (1998).",
+    "Goulart, P. J., & Chen, Y. (2026).",
+    "Stellato, B., Banjac, G., Goulart, P., Bemporad, A., & Boyd, S. (2020).",
+    "Ledoit, O., & Wolf, M. (2004).",
+    "Kish, L. (1965).",
+    "MacKinnon, J. G., & White, H. (1985).",
+    "Newey, W. K., & West, K. D. (1987).",
+)
+
+
+def _count_unescaped_pipes(line: str) -> int:
+    return len(re.findall(r"(?<!\\)\|", line))
+
+
+def _validate_gfm_markdown_tables(md_text: str) -> list[list[str]]:
+    table_blocks: list[list[str]] = []
+    current_block: list[str] = []
+    in_fence = False
+    for raw_line in md_text.splitlines():
+        stripped = raw_line.strip()
+        if stripped.startswith("```"):
+            if current_block:
+                table_blocks.append(current_block)
+                current_block = []
+            in_fence = not in_fence
+            continue
+        if not in_fence and raw_line.startswith("|"):
+            current_block.append(raw_line)
+        elif current_block:
+            table_blocks.append(current_block)
+            current_block = []
+    if current_block:
+        table_blocks.append(current_block)
+
+    assert len(table_blocks) >= 8, f"Expected >= 8 GFM tables in BENCHMARKS.md, found {len(table_blocks)}."
+    for tbl_idx, block in enumerate(table_blocks, start=1):
+        assert len(block) >= 3, (
+            f"Table #{tbl_idx} must have >= 3 lines (header, separator, >= 1 row), got {len(block)}."
+        )
+        expected_pipes = _count_unescaped_pipes(block[1])
+        assert expected_pipes >= 3, f"Table #{tbl_idx} separator row has too few pipes: {block[1]!r}"
+        sep_cells = block[1].strip()[1:-1].split("|")
+        assert all(re.fullmatch(r":?-{3,}:?", c.strip()) is not None for c in sep_cells), (
+            f"Table #{tbl_idx} has malformed GFM alignment row: {block[1]!r}"
+        )
+        for row_idx, line in enumerate(block, start=1):
+            assert line.rstrip().endswith("|"), f"Table #{tbl_idx} row {row_idx} does not end with '|': {line!r}"
+            actual_pipes = _count_unescaped_pipes(line)
+            assert actual_pipes == expected_pipes, (
+                f"Table #{tbl_idx} row {row_idx} has {actual_pipes} unescaped '|' vs {expected_pipes} in alignment row:\n"
+                f"  row      : {line}\n"
+                f"  separator: {block[1]}"
+            )
+    return table_blocks
+
+
+def test_committed_benchmarks_md_gfm_tables_and_zero_oracle() -> None:
+    broken_table_doc = "\n".join(
+        [
+            "| Method | Max |Delta w| |",
+            "| :--- | ---: |",
+            "| Baseline | 0.00 |",
+            "",
+        ]
+        * 8
+    )
+    with pytest.raises(AssertionError, match="unescaped '\\|'"):
+        _validate_gfm_markdown_tables(broken_table_doc)
+
+    committed_path = REPO_ROOT / "docs" / "BENCHMARKS.md"
+    assert committed_path.is_file()
+    committed_md = committed_path.read_text(encoding="utf-8")
+    assert "oracle" not in committed_md.lower()
+    assert (
+        "| Method | Weight MAE (pp) | Weight RMSE (pp) | Mean L1 Turnover (pp) | IS Adj. R2 | OOS Adj. R2 | OOS TE (bps) |"
+        in committed_md
+    )
+    assert (
+        "| Mean L1 Turnover (pp) | IS Adj. R2 | OOS Adj. R2 | OOS TE (bps) | Paired Win vs RBSA (%) |" in committed_md
+    )
+    blocks = _validate_gfm_markdown_tables(committed_md)
+    assert len(blocks) == 10
+
+
 def test_core_and_example_do_not_load_matplotlib() -> None:
     probe = (
         "import sys\n"
@@ -145,6 +240,8 @@ def test_study1_ablation_ordering_and_causal_lagged_duration_prior() -> None:
         assert row.p10_mae_pp <= row.p50_mae_pp <= row.p90_mae_pp
         assert row.std_mae_pp >= 0.0
         assert row.mean_rmse_pp >= row.mean_mae_pp
+        assert 0.85 <= row.mean_is_r2_adj <= 1.0
+        assert 0.85 <= row.mean_oos_r2_adj <= 1.0
         assert row.mean_oos_te_bps > 0.0
 
     rbsa = by_name["Classical Monthly RBSA (Sharpe 1992)"]
@@ -167,6 +264,7 @@ def test_study1_ablation_ordering_and_causal_lagged_duration_prior() -> None:
     assert huber_2d_prior.mean_mae_pp < huber_2d.mean_mae_pp
     assert huber_2d_prior.mean_curve_mae_pp < huber_2d.mean_curve_mae_pp
     assert huber_2d_prior.paired_win_rate_vs_rbsa_pct == 100.0
+    assert (rbsa.mean_is_r2_adj - rbsa.mean_oos_r2_adj) > (huber_2d.mean_is_r2_adj - huber_2d.mean_oos_r2_adj)
 
     # Strict causal prefix invariance (0.0 look-ahead): corrupting future true weights and returns
     # at period >= cutoff_period must leave all past estimated weights identical to 0.0 (< 1e-12).
@@ -603,10 +701,42 @@ def test_run_suite_quick_end_to_end_and_check_sync(tmp_path: Path) -> None:
     md_path = tmp_path / "BENCHMARKS.md"
     assert md_path.is_file()
     md_text = md_path.read_text(encoding="utf-8")
-    assert "### Calibration Boundary (Zero Oracle Access)" in md_text
-    assert "Zero Oracle Access to $w_m^\\ast$" in md_text
-    for sym in ("$\\lambda_m$", "$\\eta_m$", "$\\delta_m$", "$\\hat{\\sigma}_{\\varepsilon,m}$", "$W = 126$"):
+    assert "oracle" not in md_text.lower()
+    assert "blind to unobserved true portfolio weights" in md_text
+    assert "### Online Auto-Calibration vs. User-Configurable Structural Arguments" in md_text
+    assert "Online Auto-Calibrated Parameters (From Past Returns Alone, Blind to True Holdings $w_m^\\ast$):" in md_text
+    assert "User-Configurable Structural Arguments (Held Constant at Defaults Across Benchmark Seeds):" in md_text
+    assert "(origin-centered cone, $w_{c,0} = 0$, blind to true holdings)" in md_text
+    assert "## Reproducibility, Quality Gates & Numerical Guarantees" in md_text
+    for sym in (
+        "$\\lambda_m$",
+        "$\\eta_m$",
+        "$\\delta_m$",
+        "$\\hat{\\sigma}_{\\varepsilon,m}$",
+        "Window length $W$ (default $126$ trading days)",
+        "exponential decay half-life $h$ (default $35$ trading days)",
+        "multiday block length $k$ (default $2$ days in dynamic benchmarks)",
+    ):
         assert sym in md_text
+    for qa_cmd in (
+        ".venv/bin/ruff format --check --no-cache .",
+        ".venv/bin/ruff check --no-cache .",
+        ".venv/bin/mypy --strict src tests examples benchmarks",
+        ".venv/bin/pytest --cov=portfolio_inversion --cov-branch --cov-fail-under=100 -v",
+        ".venv/bin/python examples/collinear_curve_benchmark.py",
+        ".venv/bin/python -m benchmarks.run_suite --mode full --check",
+    ):
+        assert qa_cmd in md_text
+    assert (
+        "| Method | Weight MAE (pp) | Weight RMSE (pp) | Mean L1 Turnover (pp) | IS Adj. R2 | OOS Adj. R2 | OOS TE (bps) |"
+        in md_text
+    )
+    assert "| Mean L1 Turnover (pp) | IS Adj. R2 | OOS Adj. R2 | OOS TE (bps) | Paired Win vs RBSA (%) |" in md_text
+    assert "| Calm Max Abs. Weight Diff |" in md_text
+    assert "| Max Abs. Diff vs CVXOPT |" in md_text
+    assert "max abs. weight diff = " in md_text
+    table_blocks = _validate_gfm_markdown_tables(md_text)
+    assert len(table_blocks) == 10
     assert "Cash / T-Bills <= 20%" in md_text
     assert "from Long Gov. Bonds (7-15y) into Global Equities" in md_text
     assert "($w_{\\text{FX}}^\\ast = 0$)" in md_text
@@ -625,9 +755,16 @@ def test_run_suite_quick_end_to_end_and_check_sync(tmp_path: Path) -> None:
     ) in md_text
     assert "Falsified Heuristics & Negative Controls" in md_text
     assert "## References" in md_text
+    assert (
+        "Full bibliographic citations for all referenced works are listed in order of appearance in "
+        "[README.md#references](../README.md#references)."
+    ) in md_text
     assert len(VERIFIED_BENCHMARK_REFERENCES) == 17
-    for citation in VERIFIED_BENCHMARK_REFERENCES:
-        assert f"- {citation}" in md_text
+    for citation, expected_prefix in zip(
+        VERIFIED_BENCHMARK_REFERENCES, EXPECTED_VERIFIED_REFERENCE_PREFIXES, strict=True
+    ):
+        assert citation.startswith(expected_prefix), f"Expected prefix {expected_prefix!r}, got {citation!r}"
+        assert citation not in md_text
 
     expected_svg_titles = {
         "fig1_portfolio_share_vs_naive.svg": (
@@ -696,6 +833,11 @@ def test_run_suite_quick_end_to_end_and_check_sync(tmp_path: Path) -> None:
 
     fresh_bundle = execute_benchmark_suite(mode="quick")
     assert isinstance(fresh_bundle, FullBenchmarkBundle)
+    assert all(0.85 <= r.is_r2_adj <= 1.0 for r in fresh_bundle.representative_rows)
+    assert (
+        fresh_bundle.representative_rows[0].is_r2_adj - fresh_bundle.representative_rows[0].oos_r2_adj
+        > fresh_bundle.representative_rows[-1].is_r2_adj - fresh_bundle.representative_rows[-1].oos_r2_adj
+    )
     assert check_benchmarks_markdown_sync(md_text, fresh_bundle) == []
     assert check_benchmarks_markdown_sync(format_benchmarks_markdown(fresh_bundle), fresh_bundle) == []
 

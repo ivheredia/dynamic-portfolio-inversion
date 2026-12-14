@@ -31,6 +31,7 @@ class BenchmarkRow:
     mae_pp: float
     rmse_pp: float
     turnover_pp: float
+    is_r2_adj: float
     oos_r2_adj: float
     oos_te_bps: float
     median_solve_ms: float
@@ -92,6 +93,7 @@ def run_collinear_curve_benchmark(seed: int = _DEFAULT_SEED) -> tuple[SyntheticF
                 mae_pp=rec.mae_pp,
                 rmse_pp=rec.rmse_pp,
                 turnover_pp=res.mean_l1_turnover_pp,
+                is_r2_adj=res.in_sample_diagnostics.r2_adj,
                 oos_r2_adj=res.oos_diagnostics.r2_adj,
                 oos_te_bps=res.oos_diagnostics.tracking_error_bps,
                 median_solve_ms=res.median_solve_ms,
@@ -109,10 +111,11 @@ def format_markdown_table(rows: Sequence[BenchmarkRow], *, include_timing: bool 
         "Weight MAE (pp)",
         "Weight RMSE (pp)",
         "Mean L1 Turnover (pp)",
+        "IS Adj. R2",
         "OOS Adj. R2",
         "OOS TE (bps)",
     ]
-    align = [":---", "---:", "---:", "---:", "---:", "---:"]
+    align = [":---", "---:", "---:", "---:", "---:", "---:", "---:"]
     if include_timing:
         headers.append("Median Solve (ms)")
         align.append("---:")
@@ -126,6 +129,7 @@ def format_markdown_table(rows: Sequence[BenchmarkRow], *, include_timing: bool 
             f"{row.mae_pp:.2f}",
             f"{row.rmse_pp:.2f}",
             f"{row.turnover_pp:.2f}",
+            f"{row.is_r2_adj:.4f}",
             f"{row.oos_r2_adj:.4f}",
             f"{row.oos_te_bps:.2f}",
         ]

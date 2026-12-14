@@ -116,6 +116,7 @@ class AblationRow:
     mean_curve_mae_pp: float
     mean_fx_mae_pp: float
     mean_turnover_pp: float
+    mean_is_r2_adj: float
     mean_oos_r2_adj: float
     mean_oos_te_bps: float
     paired_win_rate_vs_rbsa_pct: float
@@ -215,6 +216,7 @@ class _SeedMetrics:
     curve_mae_pp: float
     fx_mae_pp: float
     turnover_pp: float
+    is_r2_adj: float
     oos_r2_adj: float
     oos_te_bps: float
 
@@ -571,6 +573,7 @@ def _extract_seed_metrics(res: RollingResult, true_eval: FloatArray) -> _SeedMet
         curve_mae_pp=curve_mae_pp,
         fx_mae_pp=fx_mae_pp,
         turnover_pp=res.mean_l1_turnover_pp,
+        is_r2_adj=res.in_sample_diagnostics.r2_adj,
         oos_r2_adj=res.oos_diagnostics.r2_adj,
         oos_te_bps=res.oos_diagnostics.tracking_error_bps,
     )
@@ -596,6 +599,7 @@ def _aggregate_ablation_row(
         mean_curve_mae_pp=float(np.mean([m.curve_mae_pp for m in samples])),
         mean_fx_mae_pp=float(np.mean([m.fx_mae_pp for m in samples])),
         mean_turnover_pp=float(np.mean([m.turnover_pp for m in samples])),
+        mean_is_r2_adj=float(np.mean([m.is_r2_adj for m in samples])),
         mean_oos_r2_adj=float(np.mean([m.oos_r2_adj for m in samples])),
         mean_oos_te_bps=float(np.mean([m.oos_te_bps for m in samples])),
         paired_win_rate_vs_rbsa_pct=win_rate,
