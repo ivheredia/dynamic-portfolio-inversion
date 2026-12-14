@@ -2,6 +2,16 @@
 
 Domain-agnostic convex optimization library in Python for inferring latent, time-varying portfolio weights from aggregate fund returns and factor benchmarks under collinear fixed-income curves, asynchronous `T+1` stale pricing, heavy-tailed noise, and unfunded derivative overlays.
 
+[![CI](https://github.com/ivheredia/dynamic-portfolio-inversion/actions/workflows/ci.yml/badge.svg)](https://github.com/ivheredia/dynamic-portfolio-inversion/actions/workflows/ci.yml)
+[![Coverage: 100% branch](https://img.shields.io/badge/coverage-100%25_branch-0D9488)](docs/BENCHMARKS.md)
+[![Typing: mypy --strict](https://img.shields.io/badge/typing-mypy_--strict-0F172A)](pyproject.toml)
+[![Python: 3.12 | 3.13](https://img.shields.io/badge/python-3.12_%7C_3.13-3B6998)](pyproject.toml)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-64748B)](LICENSE)
+
+![Collinear Yield-Curve & FX Forward Overlay Recovery](docs/assets/fig1_portfolio_share_vs_naive.svg)
+
+> **60-Second Visual Contrast (`seed=2026`, $\kappa(\Sigma) \approx 4{,}576$):** Classical monthly return-based style analysis (top) hallucinates **`71.83 pp/period`** of phantom collinear weight oscillation across adjacent bond buckets, whereas causal dynamic `CovBlend` + Auto-MAD Huber + `2`-day block inversion (bottom) cuts weight MAE by **56.2%** (`10.02 pp` $\to$ `4.39 pp`) and matches true buy-and-hold drift turnover (**`3.92 pp` vs. `4.01 pp` true**) while recovering both funded allocations and the unfunded `FX Forward Overlay`.
+
 ---
 
 ## Mathematical Problem Formulation
@@ -38,16 +48,16 @@ subject to linear equality, simplex, and box constraints $A_{\text{eq}} w = b_{\
 
 ## Installation
 
-Install the core runtime library (`numpy`, `scipy`, `clarabel`, `scikit-learn`):
+Install the lightweight core runtime library (`numpy`, `scipy`, `clarabel`, `scikit-learn`):
 
 ```bash
 pip install .
 ```
 
-For development, cross-solver verification (`osqp`, `cvxopt`), static type checking, and property-based tests:
+For full benchmark regeneration (`matplotlib`), cross-solver verification (`osqp`, `cvxopt`), static type checking, and property-based tests:
 
 ```bash
-uv sync --extra verification --extra dev
+uv sync --extra benchmarks --extra verification --extra dev
 ```
 
 ---
@@ -141,9 +151,11 @@ The executable script [`examples/collinear_curve_benchmark.py`](examples/colline
 | Rolling EWMA + Isotropic Turnover QP | 5.24 | 6.87 | 5.16 | 0.8160 | 14.38 |
 | Dynamic CovBlend + Huber + 2d Blocks | 4.39 | 5.30 | 3.92 | 0.8081 | 14.69 |
 
+![Collinear Yield-Curve Factor Correlations and Signed RMS Weight-Error Coupling](docs/assets/fig2_collinearity_and_error_correlations.svg)
+
 **Key Econometric Takeaways:**
 
-- **Elimination of Collinear Phantom Turnover:** `Dynamic CovBlend + Huber + 2d Blocks` reduces weight recovery MAE by **56.2%** (`10.02 pp` $\to$ `4.39 pp`), weight RMSE by **59.4%** (`13.04 pp` $\to$ `5.30 pp`), and estimated L1 turnover by **94.5%** (`71.83 pp` $\to$ `3.92 pp`, closely matching the true underlying turnover of `4.01 pp`) relative to classical monthly RBSA.
+- **Elimination of Collinear Phantom Turnover:** `Dynamic CovBlend + Huber + 2d Blocks` reduces weight recovery MAE by **56.2%** (`10.02 pp` $\to$ `4.39 pp`), weight RMSE by **59.4%** (`13.04 pp` $\to$ `5.30 pp`), and estimated L1 turnover by **94.5%** (`71.83 pp` $\to$ `3.92 pp`, closely matching the true underlying turnover of `4.01 pp`) relative to classical monthly RBSA. Adding a noisy 2-period-lagged aggregate duration prior collapses 4-node yield-curve MAE by **61.8%** (`12.34 pp` $\to$ `4.71 pp`), extinguishing the large off-diagonal error substitutions (`-8` to `-13 pp`) visible above.
 - **Overcoming `T+1` Stale-Pricing Attenuation:** Under `30%` asynchronous `T+1` pricing, 1-day L2 regression (`Rolling EWMA + Isotropic Turnover QP`) attains a slightly higher 1-day contemporaneous $R^2_{\text{adj}}$ by attenuating long-duration and credit weights downward to fit the lagged daily NAV series. Aggregating overlapping `2`-day compounded blocks (`block_days=2`) with `CovBlend` and Auto-MAD Huber loss removes this attenuation bias, lowering weight RMSE by a further **22.9%** (`6.87 pp` $\to$ `5.30 pp`) while outperforming classical RBSA out of sample.
 
 Reproduce the table verbatim in under `1` second:
@@ -156,24 +168,49 @@ Reproduce the table verbatim in under `1` second:
 
 ---
 
+## Microstructure Stress, Crisis SOCP Resilience & 4-Solver Speed
+
+![Microstructure T+1 Attenuation, 2.5x Volatility Crisis SOCP Cones, and 4-Solver Speed](docs/assets/fig3_microstructure_crisis_and_solvers.svg)
+
+Beyond the single-fund panel above, the full `6`-study Monte Carlo benchmark suite ([`docs/BENCHMARKS.md`](docs/BENCHMARKS.md)) validates multi-seed accuracy, extreme condition numbers, structural-break size control, crisis risk cones, and four falsified negative-control heuristics with zero oracle access to true weights:
+
+- **50-Seed Multi-Asset Ablation & Collinearity Sweep (`Studies 1 & 2`):** Lowers mean weight recovery MAE by **61.6%** (`10.60 pp` $\to$ `4.08 pp`, **100.0%** paired win rate across `50` seeds) and phantom L1 turnover from `85.26 pp` to `4.67 pp` (`3.87 pp` true drift turnover), maintaining stable curve recovery across funded covariance condition numbers $\kappa(\Sigma) \in [157, 80{,}627]$ and clamping spurious FX forward hallucination to exact **`0.0000 pp`** on cash-only mandates.
+- **`T+1` Stale-Pricing Microstructure & Fat-Tailed Break Detection (`Studies 3 & 4`):** Overlapping `2`-day compounded blocks cut 4-node curve MAE at `45%` `T+1` stale pricing (`6.80 pp` $\to$ `5.30 pp`, outperforming falsified squared-magnitude day weighting at `7.13 pp`), unique-day Kish calibration prevents `2.00x` multi-horizon stacking dilution ($W_{\text{eff}} = 85.60$ vs. $170.92$), and `test_lm_hac_structural_break` holds Type-I false alarms to **`0.80%` vs. `27.00%`** for classical homoskedastic $\chi^2$ at nominal $\alpha = 1.0\%$ under Student-$t(\nu=4)$ tails (**97.2%** detection power on `+18 pp` shifts).
+- **Crisis `SOCP` Resilience Under a `2.5x` Volatility Surge (`Study 5`):** Under an invested liquidity cap (`w_short_rate <= 20%`), exact $L_1 + L_2$ soft-slack second-order risk cones incur **`0` vs. `9` `PrimalInfeasible` crashes** compared with hard `SOCP` cones while remaining strictly inactive (`0.0000%` slack, $\max |\Delta \hat{w}| < 10^{-9}$) in calm regimes.
+- **Sub-Millisecond `Clarabel` Speed & 4-Solver Optimality Parity (`Study 6`):** Solves `7`-asset windows in **`~0.14–0.17 ms`** median QP latency with **`12.6` digits of primal agreement** against `CVXOPT` and `OSQP` (`< 1 ms` median QP latency up to `K = 40` funded assets and `W = 504` days).
+
+Read the complete 6-study quantitative report, `[P10, P50, P90]` confidence intervals, negative-control falsifications, and Figures 4–5 in **[`docs/BENCHMARKS.md`](docs/BENCHMARKS.md)**, or regenerate and verify the entire suite deterministically:
+
+```bash
+.venv/bin/python -m benchmarks.run_suite --mode full
+.venv/bin/python -m benchmarks.run_suite --mode full --check
+```
+
+---
+
 ## Quality Assurance & Numerical Guarantees
 
-- **Strict Typing & Zero Escapes:** PEP 561 `py.typed` package checked with `mypy --strict src tests examples` (`0` `# type: ignore` directives).
+- **Strict Typing & Zero Escapes:** PEP 561 `py.typed` package checked with `mypy --strict src tests examples benchmarks` (`0` `# type: ignore` directives across `src/`, `examples/`, and `benchmarks/`).
 - **Fail-Closed IEEE-754 Validation:** Rejects `NaN`, `±Inf`, dimension mismatches, non-positive scales, and boolean-as-numeric inputs at every public boundary.
 - **Property-Based Causal Invariance:** `Hypothesis` test suites verify strict prefix invariance ($\max |\Delta \hat{w}_m| = 0$ when future returns $t > e_m$ are arbitrarily perturbed), daily funded simplex conservation, and cross-solver optimality parity.
-- **Automated README Synchronization:** `tests/test_synthetic_and_benchmark.py` executes `run_collinear_curve_benchmark(seed=2026)` during CI and asserts character-for-character equality with the benchmark table above.
+- **Automated Documentation & SVG Synchronization:** `tests/test_synthetic_and_benchmark.py` and `benchmarks/run_suite.py --check` verify character-for-character table parity, deterministic pure-vector SVG exports, and `0 px` visual text overlaps across all figures.
 
 Run the full quality gate locally:
 
 ```bash
-.venv/bin/ruff format --check .
+.venv/bin/ruff format --check --no-cache .
 .venv/bin/ruff check --no-cache .
-.venv/bin/mypy --strict src tests examples
+.venv/bin/mypy --strict src tests examples benchmarks
 .venv/bin/pytest --cov=portfolio_inversion --cov-branch -v
 .venv/bin/python examples/collinear_curve_benchmark.py
+.venv/bin/python -m benchmarks.run_suite --mode full --check
 ```
 
 ---
+
+## Citation
+
+If you use `dynamic-portfolio-inversion` in academic or institutional quantitative research, please see [`CITATION.cff`](CITATION.cff).
 
 ## Author & Links
 

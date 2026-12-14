@@ -19,6 +19,11 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+benchmarks = [
+    "matplotlib>=3.9",
+    "osqp>=0.6",
+    "cvxopt>=1.3",
+]
 verification = [
     "osqp>=0.6",
     "cvxopt>=1.3",
@@ -59,6 +64,7 @@ mypy_path = ["src", "."]
 module = [
     "clarabel.*",
     "cvxopt.*",
+    "matplotlib.*",
     "osqp.*",
     "scipy.*",
     "sklearn.*",
@@ -119,6 +125,7 @@ ignore = [
 max-complexity = 20
 
 [tool.ruff.lint.per-file-ignores]
+"benchmarks/**" = ["PLR2004"]
 "examples/**" = ["PLR2004"]
 "src/portfolio_inversion/diagnostics.py" = ["PT028"]
 "src/portfolio_inversion/huber_socp.py" = ["PLC0415"]

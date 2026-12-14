@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+      - "feat/**"
+  pull_request:
+    branches:
+      - main
+      - develop
+
+permissions:
+  contents: read
+
+jobs:
+  quality-and-benchmarks:
+    name: Python ${{ matrix.python-version }} Quality & Benchmark Gate
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python ${{ matrix.python-version }}
+        run: uv python install ${{ matrix.python-version }}
+
+      - name: Sync dependencies (core, benchmarks, verification, dev)
+        run: uv sync --python ${{ matrix.python-version }} --locked --extra benchmarks --extra verification --extra dev
+
+      - name: Check formatting with Ruff
+        run: uv run --no-sync ruff format --check --no-cache .
+
+      - name: Lint with Ruff
+        run: uv run --no-sync ruff check --no-cache .
+
+      - name: Type-check strictly with Mypy
+        run: uv run --no-sync mypy --strict src tests examples benchmarks
+
+      - name: Run unit & Hypothesis tests (100% branch coverage)
+        run: uv run --no-sync pytest --cov=portfolio_inversion --cov-branch --cov-fail-under=100
+
+      - name: Run <1.5s reproducible benchmark example
+        run: uv run --no-sync python examples/collinear_curve_benchmark.py
+
+      - name: Run quick 6-study benchmark & 0-px SVG overlap gate
+        run: |
+          uv run --no-sync python -m benchmarks.run_suite --mode quick --output-dir /tmp/dpi_ci_bench
+          uv run --no-sync python -m benchmarks.run_suite --mode quick --output-dir /tmp/dpi_ci_bench --check

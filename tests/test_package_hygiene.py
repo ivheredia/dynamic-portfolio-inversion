@@ -92,9 +92,9 @@ def test_tracked_files_contain_zero_spanish_accented_characters() -> None:
 
 def test_ruff_format_check_and_examples_zero_type_ignores() -> None:
     targets = ["src", "tests"]
-    examples_dir = REPO_ROOT / "examples"
-    if examples_dir.is_dir():
-        targets.append("examples")
+    for optional_dir in ("examples", "benchmarks"):
+        if (REPO_ROOT / optional_dir).is_dir():
+            targets.append(optional_dir)
 
     proc = subprocess.run(
         [sys.executable, "-m", "ruff", "format", "--check", "--no-cache", *targets],
@@ -105,9 +105,116 @@ def test_ruff_format_check_and_examples_zero_type_ignores() -> None:
     )
     assert proc.returncode == 0, f"ruff format --check failed:\n{proc.stdout}\n{proc.stderr}"
 
-    if examples_dir.is_dir():
-        example_files = sorted(examples_dir.rglob("*.py"))
-        assert len(example_files) >= 1
-        for py_file in example_files:
-            content = py_file.read_text(encoding="utf-8")
-            assert TYPE_IGNORE_RE.search(content) is None, f"Forbidden type-ignore directive in {py_file}"
+    for non_core_dir in ("examples", "benchmarks"):
+        dir_path = REPO_ROOT / non_core_dir
+        if dir_path.is_dir():
+            py_files = sorted(dir_path.rglob("*.py"))
+            assert len(py_files) >= 1
+            for py_file in py_files:
+                content = py_file.read_text(encoding="utf-8")
+                assert TYPE_IGNORE_RE.search(content) is None, f"Forbidden type-ignore directive in {py_file}"
+
+
+def _extract_relative_markdown_links(md_path: Path) -> list[str]:
+    fence_re = re.compile(r"^(`{3,}|~{3,})")
+    inline_code_re = re.compile(r"(`+)[^\n]*?\1")
+    nested_badge_re = re.compile(r"\[!\[[^\]]*\]\(([^)]+)\)\]\(([^)]+)\)")
+    std_link_re = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
+
+    active_fence: str | None = None
+    rel_targets: list[str] = []
+    for raw_line in md_path.read_text(encoding="utf-8").splitlines():
+        stripped = raw_line.strip()
+        m_fence = fence_re.match(stripped)
+        if m_fence is not None:
+            tok = m_fence.group(1)
+            if active_fence is None:
+                active_fence = tok
+                continue
+            if tok[0] == active_fence[0] and len(tok) >= len(active_fence) and stripped == tok:
+                active_fence = None
+                continue
+        if active_fence is not None:
+            continue
+
+        clean_line = inline_code_re.sub("", raw_line)
+        candidates: list[str] = []
+        for m_badge in nested_badge_re.finditer(clean_line):
+            candidates.extend((m_badge.group(1), m_badge.group(2)))
+        remainder = nested_badge_re.sub("", clean_line)
+        for m_std in std_link_re.finditer(remainder):
+            candidates.append(m_std.group(1))
+
+        for raw_tgt in candidates:
+            tgt = raw_tgt.strip()
+            if tgt.startswith(("http://", "https://", "mailto:", "#")):
+                continue
+            clean_tgt = tgt.split("#", 1)[0].strip()
+            if clean_tgt:
+                rel_targets.append(clean_tgt)
+    return rel_targets
+
+
+def test_public_showcase_citation_ci_workflow_and_markdown_links() -> None:
+    notebooks = [p for p in REPO_ROOT.rglob("*.ipynb") if ".venv" not in p.parts and ".git" not in p.parts]
+    assert notebooks == [], f"Jupyter notebooks are prohibited in repository: {notebooks}"
+
+    cff_path = REPO_ROOT / "CITATION.cff"
+    assert cff_path.is_file(), "Missing CITATION.cff"
+    cff_text = cff_path.read_text(encoding="utf-8")
+    for required_cff in (
+        "cff-version: 1.2.0",
+        'title: "dynamic-portfolio-inversion: Dynamic Convex Portfolio Weight Inversion from Aggregate Return Series"',
+        'family-names: "Heredia de la Cruz"',
+        'given-names: "Ivan"',
+        'email: "ivheredia@gmail.com"',
+        'version: "0.1.0"',
+        'license: "Apache-2.0"',
+        'repository-code: "https://github.com/ivheredia/dynamic-portfolio-inversion"',
+    ):
+        assert required_cff in cff_text, f"Missing CITATION.cff entry: {required_cff}"
+
+    ci_path = REPO_ROOT / ".github" / "workflows" / "ci.yml"
+    assert ci_path.is_file(), "Missing .github/workflows/ci.yml"
+    ci_text = ci_path.read_text(encoding="utf-8")
+    for required_ci in (
+        '"3.12"',
+        '"3.13"',
+        "ruff format --check --no-cache .",
+        "ruff check --no-cache .",
+        "mypy --strict src tests examples benchmarks",
+        "--cov=portfolio_inversion",
+        "--cov-branch",
+        "--cov-fail-under=100",
+        "examples/collinear_curve_benchmark.py",
+        "benchmarks.run_suite --mode quick",
+    ):
+        assert required_ci in ci_text, f"Missing CI workflow step/clause: {required_ci}"
+
+    readme_path = REPO_ROOT / "README.md"
+    readme_text = readme_path.read_text(encoding="utf-8")
+    for required_readme in (
+        "https://github.com/ivheredia/dynamic-portfolio-inversion/actions/workflows/ci.yml",
+        "docs/assets/fig1_portfolio_share_vs_naive.svg",
+        "docs/assets/fig2_collinearity_and_error_correlations.svg",
+        "docs/assets/fig3_microstructure_crisis_and_solvers.svg",
+        "## Microstructure Stress, Crisis SOCP Resilience & 4-Solver Speed",
+        "docs/BENCHMARKS.md",
+        "python -m benchmarks.run_suite --mode full",
+    ):
+        assert required_readme in readme_text, f"Missing README showcase element: {required_readme}"
+
+    benchmarks_md_path = REPO_ROOT / "docs" / "BENCHMARKS.md"
+    assert benchmarks_md_path.is_file(), "Missing docs/BENCHMARKS.md"
+
+    readme_links = _extract_relative_markdown_links(readme_path)
+    assert len(readme_links) >= 5
+    for rel_link in readme_links:
+        resolved = (readme_path.parent / rel_link).resolve()
+        assert resolved.exists(), f"Broken relative link in README.md: {rel_link} -> {resolved}"
+
+    bench_links = _extract_relative_markdown_links(benchmarks_md_path)
+    assert len(bench_links) >= 2
+    for rel_link in bench_links:
+        resolved = (benchmarks_md_path.parent / rel_link).resolve()
+        assert resolved.exists(), f"Broken relative link in docs/BENCHMARKS.md: {rel_link} -> {resolved}"
