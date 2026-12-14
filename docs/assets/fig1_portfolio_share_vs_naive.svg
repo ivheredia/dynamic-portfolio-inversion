@@ -1936,7 +1936,7 @@ z
     <text style="font-weight: 700; font-size: 8px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: start; fill: #0f172a" x="398.232165" y="398.470809" transform="rotate(-0 398.232165 398.470809)">Tactical regime shift (P26)</text>
    </g>
    <g id="text_26">
-    <text style="font-weight: 700; font-size: 10px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: start; fill: #0f172a" x="64.2816" y="371.679338" transform="rotate(-0 64.2816 371.679338)">B. Dynamic CovBlend + Auto-MAD Huber + 2d Blocks</text>
+    <text style="font-weight: 700; font-size: 10px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: start; fill: #0f172a" x="64.2816" y="371.679338" transform="rotate(-0 64.2816 371.679338)">B. Dynamic CovBlend + Auto-MAD Huber + 2d (OOS-CV + LM-HAC)</text>
    </g>
    <g id="text_27">
     <text style="font-weight: 700; font-size: 8.5px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: end; fill: #115e59" x="873.1584" y="371.679338" transform="rotate(-0 873.1584 371.679338)">MAE 2.27 pp  |  RMSE 2.95 pp  |  Turnover 2.95 pp/period  |  OOS Adj. R2 0.9347</text>

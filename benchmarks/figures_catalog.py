@@ -392,7 +392,7 @@ def build_fig1_portfolio_share_vs_naive(bundle: FullBenchmarkBundle) -> Figure:
         est_weights=bundle.representative_dynamic_rolling.weights,
         true_weights=true_eval,
         row_metrics=bundle.representative_rows[-1],
-        block_title="B. Dynamic CovBlend + Auto-MAD Huber + 2d Blocks",
+        block_title="B. Dynamic CovBlend + Auto-MAD Huber + 2d (OOS-CV + LM-HAC)",
         accent_color=COLOR_TEAL_DARK,
         regime_shift_x=regime_shift_x,
         annotate_shift=True,
