@@ -22,6 +22,7 @@ from benchmarks.studies_ablation_and_collinearity import (
 )
 from portfolio_inversion import (
     FloatArray,
+    GaussianLinearPrior,
     RegularizationTuningResult,
     RollingResult,
     RollingStepContext,
@@ -47,10 +48,6 @@ STALE_FRACTION_GRID: Final[tuple[float, ...]] = (0.00, 0.15, 0.30, 0.45)
 BREAK_WINDOW_DAYS: Final[int] = 42
 BREAK_ALPHA_LEVELS: Final[tuple[float, ...]] = (0.01, 0.001)
 BREAK_TACTICAL_SHIFT_PP: Final[float] = 18.0
-
-L2_1D_METHOD_NAME: Final[str] = "Rolling EWMA 1d L2 (CovBlend)"
-MAG2_NEG_CTRL_METHOD_NAME: Final[str] = "[Neg. Control] Squared-Magnitude Day Weighting"
-HUBER_2D_METHOD_NAME: Final[str] = "Dynamic CovBlend + Huber + 2d Blocks"
 
 _ROLLING_WINDOW_DAYS: Final[int] = 126
 _ROLLING_HALFLIFE_DAYS: Final[float] = 35.0
@@ -375,6 +372,44 @@ def _is_kish_step_break(ctx: RollingStepContext) -> bool:
     return bool(brk.detected and float(np.sum(np.abs(brk.estimated_shift))) >= _KISH_BREAK_MIN_L1_SHIFT)
 
 
+def _resolve_stacked_step_priors(
+    ctx: RollingStepContext,
+    dataset: SyntheticFundDataset,
+    *,
+    x_1d: FloatArray,
+    y_1d: FloatArray,
+    d_true: FloatArray,
+    d_proxy: FloatArray,
+    coupon_mask: FloatArray,
+    obs_noise: FloatArray,
+    first_end: int,
+) -> tuple[GaussianLinearPrior, ...]:
+    if ctx.step_index < DURATION_REPORT_LAG_PERIODS:
+        return ()
+    if ctx.w_prev is not None:
+        sig_eps_t = estimate_rolling_residual_scale(x_1d, y_1d, ctx.w_prev, block_days=_TWO_DAY_BLOCK)
+    else:
+        cal_end = first_end if first_end > 0 else ctx.period_start
+        sig_eps_t = calibrate_causal_warm_start_sig_eps(
+            ctx.X_history[:cal_end],
+            ctx.y_history[:cal_end],
+            dataset.constraints,
+            first_end=cal_end,
+            block_days=_TWO_DAY_BLOCK,
+        )
+    lag_period = ctx.step_index - DURATION_REPORT_LAG_PERIODS
+    prior = build_coupon_sleeve_duration_prior(
+        dataset.w_true_periods[lag_period],
+        float(obs_noise[lag_period]),
+        d_true=d_true,
+        d_proxy=d_proxy,
+        coupon_mask=coupon_mask,
+        sig_eps=sig_eps_t,
+        is_break_regime=_is_kish_step_break(ctx),
+    )
+    return (prior,)
+
+
 def _build_stacked_multihorizon_adapter(
     dataset: SyntheticFundDataset,
     *,
@@ -388,13 +423,6 @@ def _build_stacked_multihorizon_adapter(
     rng_obs = np.random.default_rng(dataset.config.seed + _OBS_DURATION_SEED_OFFSET)
     obs_noise = rng_obs.normal(0.0, DURATION_OBS_NOISE_YEARS, size=len(dataset.period_ends))
     first_end = int(dataset.period_starts[dataset.eval_start_period])
-    fallback_sig_eps = calibrate_causal_warm_start_sig_eps(
-        dataset.X_daily[:first_end],
-        dataset.y_daily[:first_end],
-        dataset.constraints,
-        first_end=first_end,
-        block_days=_TWO_DAY_BLOCK,
-    )
 
     def _adapter(ctx: RollingStepContext) -> RollingStepSpec:
         win_start = max(0, ctx.period_end - _ROLLING_WINDOW_DAYS)
@@ -417,27 +445,23 @@ def _build_stacked_multihorizon_adapter(
                 )
             )
 
-        sig_eps_t = (
-            fallback_sig_eps
-            if ctx.w_prev is None
-            else estimate_rolling_residual_scale(x_1d, y_1d, ctx.w_prev, block_days=_TWO_DAY_BLOCK)
-        )
-        lag_period = max(0, ctx.step_index - DURATION_REPORT_LAG_PERIODS)
-        prior = build_coupon_sleeve_duration_prior(
-            dataset.w_true_periods[lag_period],
-            float(obs_noise[lag_period]),
+        priors = _resolve_stacked_step_priors(
+            ctx,
+            dataset,
+            x_1d=x_1d,
+            y_1d=y_1d,
             d_true=d_true,
             d_proxy=d_proxy,
             coupon_mask=coupon_mask,
-            sig_eps=sig_eps_t,
-            is_break_regime=_is_kish_step_break(ctx),
+            obs_noise=obs_noise,
+            first_end=first_end,
         )
         return RollingStepSpec(
             X_fit=x_stacked,
             y_fit=y_stacked,
             sample_w=sw_stacked,
             recompute_auto_huber_delta=True,
-            gaussian_priors=(prior,),
+            gaussian_priors=priors,
             effective_sample_size=kish_1d if preserve_unblocked_kish else None,
         )
 

@@ -102,8 +102,8 @@ z
    </g>
    <g id="patch_11">
     <path d="M 219.816 323.108903 
-L 306.107976 323.108903 
-L 306.107976 340.258909 
+L 305.718575 323.108903 
+L 305.718575 340.258909 
 L 219.816 340.258909 
 z
 " clip-path="url(#p19f00a3056)" style="fill: #115e59"/>
@@ -411,18 +411,18 @@ L 325.508333 306.845966
 " clip-path="url(#p19f00a3056)" style="fill: none; stroke: #0f172a; stroke-width: 1.15; stroke-linecap: square"/>
    </g>
    <g id="line2d_44">
-    <path d="M 289.798787 331.683906 
-L 325.163559 331.683906 
+    <path d="M 289.591731 331.683906 
+L 324.942362 331.683906 
 " clip-path="url(#p19f00a3056)" style="fill: none; stroke: #0f172a; stroke-width: 1.55; stroke-linecap: square"/>
    </g>
    <g id="line2d_45">
-    <path d="M 289.798787 326.95287 
-L 289.798787 336.414942 
+    <path d="M 289.591731 326.95287 
+L 289.591731 336.414942 
 " clip-path="url(#p19f00a3056)" style="fill: none; stroke: #0f172a; stroke-width: 1.15; stroke-linecap: square"/>
    </g>
    <g id="line2d_46">
-    <path d="M 325.163559 326.95287 
-L 325.163559 336.414942 
+    <path d="M 324.942362 326.95287 
+L 324.942362 336.414942 
 " clip-path="url(#p19f00a3056)" style="fill: none; stroke: #0f172a; stroke-width: 1.15; stroke-linecap: square"/>
    </g>
    <g id="patch_12">
@@ -460,7 +460,7 @@ L 604.889841 352.944
     <text style="font-size: 8px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: start; fill: #0f172a" x="334.958468" y="304.193054" transform="rotate(-0 334.958468 304.193054)">2.21 pp</text>
    </g>
    <g id="text_24">
-    <text style="font-size: 8px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: start; fill: #0f172a" x="334.613694" y="333.762031" transform="rotate(-0 334.613694 333.762031)">2.19 pp</text>
+    <text style="font-size: 8px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: start; fill: #0f172a" x="334.392497" y="333.762031" transform="rotate(-0 334.392497 333.762031)">2.18 pp</text>
    </g>
    <g id="text_25">
     <text style="font-weight: 700; font-size: 10px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: middle; fill: #0f172a" x="412.35292" y="65.872" transform="rotate(-0 412.35292 65.872)">(A) 50-Seed Monte Carlo Ablation Ladder</text>
@@ -777,11 +777,11 @@ z
     </g>
    </g>
    <g id="line2d_71">
-    <path d="M 705.117393 337.994237 
-L 785.820747 328.147658 
-L 855.754189 318.364199 
-L 921.110228 314.127501 
-L 982.948447 315.081183 
+    <path d="M 705.117393 338.061183 
+L 785.820747 328.278078 
+L 855.754189 318.440654 
+L 921.110228 314.177389 
+L 982.948447 315.136576 
 " clip-path="url(#p955e697296)" style="fill: none; stroke: #115e59; stroke-width: 2.1; stroke-linecap: square"/>
     <defs>
      <path id="m5832bc1ffe" d="M -0 3.889087 
@@ -792,11 +792,11 @@ z
 " style="stroke: #115e59; stroke-linejoin: miter"/>
     </defs>
     <g clip-path="url(#p955e697296)">
-     <use xlink:href="#m5832bc1ffe" x="705.117393" y="337.994237" style="fill: #115e59; stroke: #115e59; stroke-linejoin: miter"/>
-     <use xlink:href="#m5832bc1ffe" x="785.820747" y="328.147658" style="fill: #115e59; stroke: #115e59; stroke-linejoin: miter"/>
-     <use xlink:href="#m5832bc1ffe" x="855.754189" y="318.364199" style="fill: #115e59; stroke: #115e59; stroke-linejoin: miter"/>
-     <use xlink:href="#m5832bc1ffe" x="921.110228" y="314.127501" style="fill: #115e59; stroke: #115e59; stroke-linejoin: miter"/>
-     <use xlink:href="#m5832bc1ffe" x="982.948447" y="315.081183" style="fill: #115e59; stroke: #115e59; stroke-linejoin: miter"/>
+     <use xlink:href="#m5832bc1ffe" x="705.117393" y="338.061183" style="fill: #115e59; stroke: #115e59; stroke-linejoin: miter"/>
+     <use xlink:href="#m5832bc1ffe" x="785.820747" y="328.278078" style="fill: #115e59; stroke: #115e59; stroke-linejoin: miter"/>
+     <use xlink:href="#m5832bc1ffe" x="855.754189" y="318.440654" style="fill: #115e59; stroke: #115e59; stroke-linejoin: miter"/>
+     <use xlink:href="#m5832bc1ffe" x="921.110228" y="314.177389" style="fill: #115e59; stroke: #115e59; stroke-linejoin: miter"/>
+     <use xlink:href="#m5832bc1ffe" x="982.948447" y="315.136576" style="fill: #115e59; stroke: #115e59; stroke-linejoin: miter"/>
     </g>
    </g>
    <g id="patch_20">

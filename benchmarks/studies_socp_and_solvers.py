@@ -14,8 +14,6 @@ from sklearn.covariance import LedoitWolf
 from benchmarks.studies_ablation_and_collinearity import (
     DEFAULT_BASE_SEED,
     _as_readonly_f64,
-    _propagate_buy_and_hold_drift,
-    _simulate_period_targets,
 )
 from portfolio_inversion import (
     ConicDiagnostics,
@@ -53,6 +51,7 @@ from portfolio_inversion.synthetic import (
     _OUTLIER_MAGNITUDE_LOW,
     _RET_FLOOR,
     _STALE_COLS,
+    _simulate_targets_and_drift,
 )
 from portfolio_inversion.synthetic import _N_FUNDED as _FUNDED_COUNT
 from portfolio_inversion.synthetic import _SPECIFIC_VOLS as _BASE_SPECIFIC_VOLS
@@ -272,13 +271,11 @@ def _generate_crisis_panel(seed: int) -> _CrisisMarketPanel:
     ]
     x_daily = np.maximum(drift_k[None, :] + daily_innov, _RET_FLOOR)
 
-    w_target = _simulate_period_targets(cfg, n_assets, rng)
-    w_close, w_daily = _propagate_buy_and_hold_drift(
-        w_target,
+    _, w_close, w_daily, period_starts, period_ends = _simulate_targets_and_drift(
+        cfg,
         x_daily,
         funded_mask,
-        period_starts=period_starts,
-        period_ends=period_ends,
+        rng,
     )
 
     x_effective = x_daily.copy()

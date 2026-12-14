@@ -12,6 +12,7 @@ from hypothesis import given, settings
 from numpy.typing import NDArray
 
 import portfolio_inversion as pi
+import portfolio_inversion.tuning as tuning_mod
 from portfolio_inversion import (
     HUBER_GAUSSIAN_95_EFFICIENCY_K,
     NORMAL_CONSISTENT_MAD_FACTOR,
@@ -29,6 +30,7 @@ from portfolio_inversion import (
     invert_window,
     select_regularization_oos_cv,
 )
+from portfolio_inversion.tuning import _DynamicAdapterState, _evaluate_break_gate
 
 
 def _simplex_constraints(n_assets: int) -> LinearConstraints:
@@ -310,7 +312,12 @@ def test_estimate_rolling_residual_scale_1d_multiday_and_floor() -> None:
     x_b, y_b, _ = build_multiday_block_samples(x_win, y_win, block_days=2)
     res_b = y_b - x_b @ w_ref
     mad_b = float(np.median(np.abs(res_b - float(np.median(res_b)))))
-    assert sig_2d == pytest.approx(NORMAL_CONSISTENT_MAD_FACTOR * mad_b / np.sqrt(2.0), rel=1e-14)
+    assert sig_2d == pytest.approx(NORMAL_CONSISTENT_MAD_FACTOR * mad_b, rel=1e-14)
+
+    # Short window fallback (len(X_win) < block_days): build_multiday_block_samples returns 1d samples unchanged
+    sig_short_1d = estimate_rolling_residual_scale(x_win[:3], y_win[:3], w_ref, block_days=1)
+    sig_short_4d = estimate_rolling_residual_scale(x_win[:3], y_win[:3], w_ref, block_days=4)
+    assert sig_short_4d == pytest.approx(sig_short_1d, rel=1e-14)
 
     y_exact = x_win @ w_ref
     assert estimate_rolling_residual_scale(x_win, y_exact, w_ref, floor=2.5e-5) == pytest.approx(2.5e-5)
@@ -325,6 +332,44 @@ def test_estimate_rolling_residual_scale_1d_multiday_and_floor() -> None:
         estimate_rolling_residual_scale(x_win, y_win, w_ref, block_days=0)
     with pytest.raises(ValueError, match="floor"):
         estimate_rolling_residual_scale(x_win, y_win, w_ref, floor=0.0)
+
+
+def test_estimate_rolling_residual_scale_asymptotic_gaussian_consistency_across_block_days() -> None:
+    rng = np.random.default_rng(2026)
+    n_days = 4000
+    sigma_daily = 0.0015
+    x_win = rng.normal(0.0, 0.006, size=(n_days, 3))
+    w_ref = np.array([0.45, 0.35, 0.20], dtype=np.float64)
+    y_win = x_win @ w_ref + rng.normal(0.0, sigma_daily, size=n_days)
+
+    for blk in (1, 2, 4, n_days + 500):
+        est_sigma = estimate_rolling_residual_scale(x_win, y_win, w_ref, block_days=blk)
+        assert abs(est_sigma - sigma_daily) / sigma_daily <= 0.10, (
+            f"block_days={blk} yielded {est_sigma:.6e}, expected within +/-10% of {sigma_daily:.6e}"
+        )
+
+    # Also verify short-window len(X_win) < block_days Monte Carlo consistency at block_days=4
+    short_estimates = [
+        estimate_rolling_residual_scale(
+            x_win[start : start + 3],
+            y_win[start : start + 3],
+            w_ref,
+            block_days=4,
+        )
+        for start in range(0, 3900, 3)
+    ]
+    # Note: 3-point sample MAD expectation for N(0, sigma^2) is ~0.793 * sigma_daily after 1.4826 scaling,
+    # whereas under double-division by sqrt(4)=2 it collapsed to ~0.396 * sigma_daily; check parity with 1d:
+    short_1d_estimates = [
+        estimate_rolling_residual_scale(
+            x_win[start : start + 3],
+            y_win[start : start + 3],
+            w_ref,
+            block_days=1,
+        )
+        for start in range(0, 3900, 3)
+    ]
+    np.testing.assert_allclose(short_estimates, short_1d_estimates, rtol=0.0, atol=1e-15)
 
 
 def test_select_regularization_oos_cv_short_fallback_and_regime_discrimination() -> None:
@@ -439,7 +484,7 @@ def test_select_regularization_oos_cv_short_fallback_and_regime_discrimination()
 
 
 def test_build_dynamic_step_adapter_break_gate_priors_and_edge_branches() -> None:
-    x_mat, y_vec, starts, ends, cons = _collinear_panel_with_break(n_periods=14, step_days=21, break_period=8, seed=33)
+    x_mat, y_vec, starts, ends, cons = _collinear_panel_with_break(n_periods=16, step_days=21, break_period=8, seed=33)
     recorded_regimes: list[tuple[int, float, bool, float]] = []
 
     def _prior_builder(
@@ -509,7 +554,7 @@ def test_build_dynamic_step_adapter_break_gate_priors_and_edge_branches() -> Non
         preserve_unblocked_kish=True,
         step_adapter=_spying_adapter,
     )
-    assert res.weights.shape == (10, 4)
+    assert res.weights.shape == (12, 4)
     # Break at period 8 must trigger break regime and relax lam_turn below min(lam_grid) == 0.40
     break_steps = [step for step, _lam, is_brk, _sig in recorded_regimes if is_brk]
     relaxed_steps = [step for step, lam_val, _brk, _sig in recorded_regimes if lam_val < min(cfg.lam_grid)]
@@ -597,6 +642,167 @@ def test_build_dynamic_step_adapter_break_gate_priors_and_edge_branches() -> Non
         build_dynamic_step_adapter(cons, period_starts=starts, period_ends=ends, config=cast(Any, "bad"))
     with pytest.raises(ValueError, match="prior_builder"):
         build_dynamic_step_adapter(cons, period_starts=starts, period_ends=ends, prior_builder=cast(Any, 123))
+
+
+def test_dynamic_step_adapter_reentrancy_zero_state_leakage_and_negative_cooldown() -> None:
+    x_mat, y_vec, starts, ends, cons = _collinear_panel_with_break(n_periods=14, step_days=21, break_period=8, seed=33)
+    cfg = DynamicAdaptationConfig(
+        window_days=84,
+        halflife_days=28.0,
+        warm_start_days=42,
+        block_days=2,
+        cv_recalibration_stride=7,
+        cv_lookback_periods=6,
+        min_cv_train_periods=3,
+        lam_grid=(0.15, 0.70, 2.50),
+        eta_grid=(0.04, 0.25),
+        enable_break_gate=True,
+        break_window_days=42,
+        break_alpha=0.01,
+        break_min_l1_shift=0.14,
+        break_lam_factor=0.25,
+        fast_break_alpha=0.02,
+    )
+    shared_adapter = build_dynamic_step_adapter(
+        cons,
+        period_starts=starts,
+        period_ends=ends,
+        config=cfg,
+    )
+    res1 = invert_rolling(
+        x_mat,
+        y_vec,
+        cons,
+        period_starts=starts,
+        period_ends=ends,
+        eval_start_period=4,
+        window_days=cfg.window_days,
+        halflife_days=cfg.halflife_days,
+        warm_start_days=84,
+        loss="huber",
+        penalty_metric="cov_blend",
+        block_days=cfg.block_days,
+        preserve_unblocked_kish=True,
+        step_adapter=shared_adapter,
+    )
+    res2 = invert_rolling(
+        x_mat,
+        y_vec,
+        cons,
+        period_starts=starts,
+        period_ends=ends,
+        eval_start_period=4,
+        window_days=cfg.window_days,
+        halflife_days=cfg.halflife_days,
+        warm_start_days=84,
+        loss="huber",
+        penalty_metric="cov_blend",
+        block_days=cfg.block_days,
+        preserve_unblocked_kish=True,
+        step_adapter=shared_adapter,
+    )
+    assert np.array_equal(res1.weights, res2.weights)
+
+    # Also verify direct StepAdapter calls when weights_history is already non-empty and step_index rewinds
+    direct_adapter = build_dynamic_step_adapter(
+        cons,
+        period_starts=starts,
+        period_ends=ends,
+        config=cfg,
+    )
+    w_hist = (np.array([0.15, 0.35, 0.35, 0.15], dtype=np.float64),)
+
+    def _make_ctx(step_idx: int) -> RollingStepContext:
+        p_start = int(starts[step_idx])
+        p_end = int(ends[step_idx])
+        return RollingStepContext(
+            step_index=step_idx,
+            period_start=p_start,
+            period_end=p_end,
+            X_history=x_mat[:p_end],
+            y_history=y_vec[:p_end],
+            w_prev=w_hist[0],
+            weights_history=w_hist,
+            resolved_huber_delta_pct=None,
+        )
+
+    spec_first = direct_adapter(_make_ctx(6))
+    _ = direct_adapter(_make_ctx(8))
+    spec_rewound = direct_adapter(_make_ctx(6))
+    assert spec_rewound.lam_turn == spec_first.lam_turn
+    assert spec_rewound.penalty_blend_eta == spec_first.penalty_blend_eta
+
+    # Verify _evaluate_break_gate enforces non-negative (ctx.step_index - state.last_break_step) >= 0
+    calm_ctx = _make_ctx(4)
+    stale_future_break_state = _DynamicAdapterState(
+        steps_since_cv=1,
+        current_lam=0.70,
+        current_eta=0.12,
+        last_break_step=10,
+        last_seen_step=4,
+    )
+    lam_calm, is_brk_calm = _evaluate_break_gate(stale_future_break_state, calm_ctx, cfg=cfg)
+    assert lam_calm == pytest.approx(0.70)
+    assert is_brk_calm is False
+
+
+def test_dynamic_step_adapter_early_warmup_triggers_oos_cv_immediately_when_eligible(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    x_mat, y_vec, starts, ends, cons = _collinear_panel_with_break(n_periods=14, step_days=21, break_period=9, seed=55)
+    cv_trigger_steps: list[int] = []
+    current_step_box: list[int] = [-1]
+    orig_select_cv = tuning_mod.select_regularization_oos_cv
+
+    def _spied_select_cv(*args: Any, **kwargs: Any) -> RegularizationTuningResult:
+        cv_trigger_steps.append(current_step_box[0])
+        return orig_select_cv(*args, **kwargs)
+
+    monkeypatch.setattr(tuning_mod, "select_regularization_oos_cv", _spied_select_cv)
+
+    cfg = DynamicAdaptationConfig(
+        window_days=63,
+        halflife_days=21.0,
+        warm_start_days=42,
+        block_days=2,
+        cv_recalibration_stride=7,
+        cv_lookback_periods=8,
+        min_cv_train_periods=3,
+        lam_grid=(0.25, 0.85),
+        eta_grid=(0.05, 0.20),
+        enable_break_gate=False,
+    )
+    base_adapter = build_dynamic_step_adapter(
+        cons,
+        period_starts=starts,
+        period_ends=ends,
+        config=cfg,
+    )
+
+    def _tracking_adapter(ctx: RollingStepContext) -> RollingStepSpec:
+        current_step_box[0] = ctx.step_index
+        return base_adapter(ctx)
+
+    # eval_start_period=2 < min_cv_train_periods + 2 == 5:
+    # Steps 2, 3, 4 have < 5 completed periods; Step 5 is the VERY FIRST eligible step and must trigger OOS-CV,
+    # followed 7 steps later by Step 12.
+    res = invert_rolling(
+        x_mat,
+        y_vec,
+        cons,
+        period_starts=starts,
+        period_ends=ends,
+        eval_start_period=2,
+        window_days=cfg.window_days,
+        halflife_days=cfg.halflife_days,
+        warm_start_days=42,
+        loss="huber",
+        penalty_metric="cov_blend",
+        block_days=cfg.block_days,
+        step_adapter=_tracking_adapter,
+    )
+    assert res.weights.shape == (12, 4)
+    assert cv_trigger_steps == [5, 12]
 
 
 @settings(max_examples=20, deadline=None)

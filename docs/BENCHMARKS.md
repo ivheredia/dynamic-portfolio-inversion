@@ -4,10 +4,15 @@ This report is deterministically generated and verified via `python -m benchmark
 
 ## Executive Summary
 
-- **Collinear Curve & Overlay Recovery (`Study 1`, `50` seeds):** Reduces mean weight recovery MAE from **`7.19 pp`** (`Classical Monthly RBSA`) to **`2.19 pp`** and eliminates phantom turnover from **`68.04 pp`** down to **`3.07 pp`** (true drift-induced turnover `4.40 pp`, **`100.0%`** paired win rate).
+- **Collinear Curve & Overlay Recovery (`Study 1`, `50` seeds):** Reduces mean weight recovery MAE from **`7.19 pp`** (`Classical Monthly RBSA`) to **`2.18 pp`** and eliminates phantom turnover from **`68.04 pp`** down to **`3.06 pp`** (true drift-induced turnover `4.40 pp`, **`100.0%`** paired win rate).
 - **Condition-Number Resilience (`Study 2`):** Maintains stable curve recovery across funded covariance condition numbers from **`170`** to **`85,925`**, while clamping spurious unfunded FX overlay hallucination to exact **`0.0000 pp`** on cash-only portfolios.
 - **Microstructure & Heavy-Tailed Break Control (`Studies 3 & 4`):** Overlapping `2`-day compounded blocks mitigate `T+1` stale-pricing attenuation bias, unique-day Kish calibration prevents `2.00x` stacking dilution, and `LM-HAC` holds Type-I false alarms near nominal significance (`0.8%` vs `27.8%` for classical chi-square at `alpha = 1.0%`).
 - **Crisis Feasibility & Numerical Parity (`Studies 5 & 6`):** Exact `L1 + L2` soft-slack `SOCP` cones survive a `2.5x` volatility shock with **`0` crashes** (vs **`9` `PrimalInfeasible` crashes** for hard `SOCP`), and `Clarabel` matches `CVXOPT`/`OSQP` to `> 12` digits in QP (`> 6` digits in SOCP) at sub-millisecond median QP latencies through `K = 40` assets.
+
+### Calibration Boundary (Zero Oracle Access)
+
+- **Causally Auto-Calibrated Online Parameters (Zero Oracle Access to `w_true`):** Turnover regularization `lam_turn`, `CovBlend` shrinkage `penalty_blend_eta`, rolling Auto-MAD Huber threshold `delta_m`, rolling normal-consistent Bayesian residual scale `sig_eps_m`, and `LM-HAC` structural-break relaxation are calibrated online at each evaluation period strictly from past observable returns `(X, y)` alone.
+- **Fixed Structural Institutional Meta-Parameters:** Rolling horizon `window_days=126`, exponential decay `halflife_days=35.0`, multiday compounding length `block_days=2`, candidate `OOS-CV` search grids, and nominal break-test level `alpha` remain fixed by institutional design across all seeds and regimes.
 
 ### Representative Single-Fund Panel (`seed=2026`, `kappa = 4,860`)
 
@@ -44,11 +49,11 @@ Evaluates nine progressive specifications and two falsified negative controls ac
 | Rolling EWMA + CovBlend Turnover QP | Estimator | 2.84 +/- 0.44 | [2.35, 2.77, 3.35] | 3.71 | 3.14 | 1.55 | 4.32 | 0.9377 | 10.01 | 100.0 |
 | Dynamic CovBlend + Auto-MAD Huber (1d) | Estimator | 2.39 +/- 0.33 | [2.08, 2.34, 2.77] | 3.13 | 2.54 | 1.17 | 3.02 | 0.9392 | 9.88 | 100.0 |
 | Dynamic CovBlend + Huber + 2d Blocks | Estimator | 2.21 +/- 0.37 | [1.80, 2.16, 2.68] | 2.89 | 2.54 | 1.26 | 3.07 | 0.9376 | 10.02 | 100.0 |
-| Dynamic CovBlend + Huber + 2d Blocks + Noisy Lagged Duration Prior | Estimator | 2.19 +/- 0.37 | [1.78, 2.14, 2.68] | 2.86 | 2.49 | 1.26 | 3.07 | 0.9376 | 10.02 | 100.0 |
+| Dynamic CovBlend + Huber + 2d Blocks + Noisy Lagged Duration Prior | Estimator | 2.18 +/- 0.36 | [1.77, 2.14, 2.67] | 2.85 | 2.46 | 1.26 | 3.06 | 0.9376 | 10.02 | 100.0 |
 
 ![Multi-Seed Monte Carlo Ablation Ladder and Yield-Curve Collinearity Sweep](assets/fig4_multiseed_ablation_and_kappa_sweep.svg)
 
-**Takeaway:** Across `50` seeds, `Dynamic CovBlend + Huber + 2d Blocks + Noisy Lagged Duration Prior` reduces mean weight MAE by **69.5%** (`7.19 pp` to `2.19 pp`), cuts collinear 4-node curve MAE from `9.72 pp` to `2.49 pp`, and lowers mean L1 turnover by **95.5%** (`68.04 pp` to `3.07 pp` vs `4.40 pp` true turnover) with a **100.0%** paired win rate.
+**Takeaway:** Across `50` seeds, `Dynamic CovBlend + Huber + 2d Blocks + Noisy Lagged Duration Prior` reduces mean weight MAE by **69.7%** (`7.19 pp` to `2.18 pp`), cuts collinear 4-node curve MAE from `9.72 pp` to `2.46 pp`, and lowers mean L1 turnover by **95.5%** (`68.04 pp` to `3.06 pp` vs `4.40 pp` true turnover) with a **100.0%** paired win rate.
 
 ## Study 2: Yield-Curve Collinearity Sweep (`kappa` in `[170, 85,925]`) & Zero-Overlay Box Clamp
 
@@ -58,11 +63,11 @@ Scales fixed-income specific volatility across `5` collinearity regimes over `20
 
 | Specific-Vol Scale | Empirical Funded kappa | Population Funded kappa | RBSA MAE (pp) | Isotropic QP MAE (pp) | CovBlend + Huber + 2d MAE (pp) | + Duration Prior MAE (pp) | RBSA Curve MAE (pp) | + Duration Prior Curve MAE (pp) |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 5.50x | 169.9 | 158.9 | 3.81 | 2.03 | 1.52 | 1.51 | 4.24 | 1.41 |
-| 2.20x | 1,036.8 | 979.2 | 5.68 | 2.42 | 1.86 | 1.85 | 7.35 | 1.95 |
-| 1.00x | 4,969.2 | 4,697.4 | 7.16 | 2.57 | 2.20 | 2.19 | 9.75 | 2.50 |
-| 0.48x | 21,494.0 | 20,309.3 | 8.09 | 2.57 | 2.34 | 2.34 | 11.30 | 2.73 |
-| 0.24x | 85,924.5 | 81,147.7 | 8.61 | 2.55 | 2.31 | 2.30 | 12.17 | 2.65 |
+| 5.50x | 169.9 | 158.9 | 3.81 | 2.03 | 1.52 | 1.51 | 4.24 | 1.40 |
+| 2.20x | 1,036.8 | 979.2 | 5.68 | 2.42 | 1.86 | 1.85 | 7.35 | 1.94 |
+| 1.00x | 4,969.2 | 4,697.4 | 7.16 | 2.57 | 2.20 | 2.19 | 9.75 | 2.48 |
+| 0.48x | 21,494.0 | 20,309.3 | 8.09 | 2.57 | 2.34 | 2.33 | 11.30 | 2.71 |
+| 0.24x | 85,924.5 | 81,147.7 | 8.61 | 2.55 | 2.31 | 2.30 | 12.17 | 2.63 |
 
 ### Table 2B: Cash-Only Fund Zero-Overlay Linear Box Clamp (`w_true_overlay == 0`)
 
@@ -90,8 +95,8 @@ Evaluates asynchronous `T+1` stale pricing across `4` lag fractions over `20` se
 
 | Kish Calibration Mode | Stacked Rows | Effective Sample Size W_eff | Inflation Ratio | Relative Prior Precision | Duration Error (yr) | Curve 4-Node MAE (pp) | Total Weight MAE (pp) |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Naive Row-Wise Stacked Kish | 251 | 170.92 | 2.00x | 0.50x | 0.208 | 2.45 | 2.32 |
-| Preserved Unique-Day 1d Kish (`126d`) | 251 | 85.60 | 1.00x | 1.00x | 0.206 | 2.44 | 2.32 |
+| Naive Row-Wise Stacked Kish | 251 | 170.92 | 2.00x | 0.50x | 0.206 | 2.44 | 2.32 |
+| Preserved Unique-Day 1d Kish (`126d`) | 251 | 85.60 | 1.00x | 1.00x | 0.204 | 2.42 | 2.32 |
 
 **Takeaway:** Stacking `126` 1-day rows with `125` overlapping 2-day blocks (`251` total rows) artificially doubles naive row-wise Kish $W_{\text{eff}}$ from `85.60` to `170.92` (`2.00x`), diluting Gaussian duration-prior precision in half (`0.50x`). Anchoring `effective_sample_size` to the unique 1-day observation count restores intended Bayesian precision.
 
@@ -124,34 +129,34 @@ Verifies primal weight agreement against `CVXOPT` across `5` independent problem
 
 | Problem | Solver | Median Solve (ms) | P95 Solve (ms) | Max |w - w_CVXOPT| | Agreement Digits | Max Primal Violation |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: |
-| QP | Clarabel | 0.141 | 0.237 | 3.12e-13 | 12.5 | 1.11e-16 |
-| QP | OSQP | 0.289 | 0.449 | 3.20e-13 | 12.5 | 2.22e-16 |
-| QP | CVXOPT | 0.334 | 0.392 | 0.00e+00 | 16.0 | 0.00e+00 |
-| QP | SciPy | 0.372 | 0.519 | 9.55e-09 | 8.0 | 0.00e+00 |
-| SOCP | Clarabel | 0.354 | 0.449 | 9.79e-07 | 6.0 | 3.33e-16 |
-| SOCP | CVXOPT | 0.955 | 1.094 | 0.00e+00 | 16.0 | 1.11e-16 |
-| SOCP | SciPy | 0.840 | 1.236 | 7.49e-07 | 6.1 | 4.32e-15 |
+| QP | Clarabel | 0.137 | 0.189 | 3.12e-13 | 12.5 | 1.11e-16 |
+| QP | OSQP | 0.286 | 0.356 | 3.20e-13 | 12.5 | 2.22e-16 |
+| QP | CVXOPT | 0.338 | 0.447 | 0.00e+00 | 16.0 | 0.00e+00 |
+| QP | SciPy | 0.378 | 0.567 | 9.55e-09 | 8.0 | 0.00e+00 |
+| SOCP | Clarabel | 0.364 | 0.497 | 9.79e-07 | 6.0 | 3.33e-16 |
+| SOCP | CVXOPT | 0.966 | 0.986 | 0.00e+00 | 16.0 | 1.11e-16 |
+| SOCP | SciPy | 1.081 | 1.360 | 7.49e-07 | 6.1 | 4.32e-15 |
 
 ### Table 6B: `Clarabel` Solve Latency Grid (`K` Funded Assets x `W` Window Days)
 
 | Funded Assets K | Window Days W | L2 QP Median (ms) | L2 QP P95 (ms) | Auto-MAD Huber Median (ms) | Auto-MAD Huber P95 (ms) |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 5 | 63 | 0.187 | 0.237 | 1.076 | 1.211 |
-| 5 | 126 | 0.187 | 0.256 | 1.607 | 1.739 |
-| 5 | 252 | 0.190 | 0.314 | 2.653 | 2.728 |
-| 5 | 504 | 0.267 | 0.349 | 5.148 | 5.672 |
-| 10 | 63 | 0.227 | 0.262 | 1.183 | 1.330 |
-| 10 | 126 | 0.221 | 0.267 | 1.772 | 2.043 |
-| 10 | 252 | 0.247 | 0.280 | 3.052 | 3.103 |
-| 10 | 504 | 0.257 | 0.316 | 5.713 | 5.780 |
-| 20 | 63 | 0.364 | 0.430 | 1.622 | 1.675 |
-| 20 | 126 | 0.350 | 0.426 | 2.563 | 2.618 |
-| 20 | 252 | 0.348 | 0.410 | 4.392 | 5.453 |
-| 20 | 504 | 0.441 | 0.516 | 8.029 | 8.561 |
-| 40 | 63 | 0.723 | 0.837 | 2.896 | 3.055 |
-| 40 | 126 | 0.791 | 0.825 | 4.235 | 4.545 |
-| 40 | 252 | 0.753 | 0.838 | 7.465 | 7.900 |
-| 40 | 504 | 0.777 | 0.946 | 14.348 | 14.952 |
+| 5 | 63 | 0.176 | 0.256 | 1.094 | 1.310 |
+| 5 | 126 | 0.175 | 0.205 | 1.586 | 1.633 |
+| 5 | 252 | 0.178 | 0.257 | 2.656 | 2.937 |
+| 5 | 504 | 0.242 | 0.259 | 5.195 | 5.775 |
+| 10 | 63 | 0.228 | 0.328 | 1.258 | 1.348 |
+| 10 | 126 | 0.222 | 0.255 | 1.810 | 2.007 |
+| 10 | 252 | 0.245 | 0.308 | 2.987 | 3.064 |
+| 10 | 504 | 0.239 | 0.250 | 5.624 | 5.651 |
+| 20 | 63 | 0.356 | 0.432 | 1.644 | 1.678 |
+| 20 | 126 | 0.346 | 0.451 | 2.490 | 2.604 |
+| 20 | 252 | 0.353 | 0.436 | 4.390 | 4.716 |
+| 20 | 504 | 0.394 | 0.479 | 8.410 | 8.960 |
+| 40 | 63 | 0.784 | 0.855 | 3.047 | 3.258 |
+| 40 | 126 | 0.812 | 0.839 | 4.276 | 4.569 |
+| 40 | 252 | 0.796 | 1.054 | 7.784 | 8.118 |
+| 40 | 504 | 0.869 | 0.903 | 14.772 | 15.370 |
 
 ## Falsified Heuristics & Negative Controls
 

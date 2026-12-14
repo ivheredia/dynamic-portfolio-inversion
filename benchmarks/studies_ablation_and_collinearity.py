@@ -9,14 +9,12 @@ from dataclasses import dataclass
 from typing import Final
 
 import numpy as np
-from numpy.typing import NDArray
 
 from portfolio_inversion import (
     NORMAL_CONSISTENT_MAD_FACTOR,
     DynamicAdaptationConfig,
     FloatArray,
     GaussianLinearPrior,
-    IntArray,
     LinearConstraints,
     PenaltyMetric,
     RollingResult,
@@ -35,35 +33,21 @@ from portfolio_inversion import (
 )
 from portfolio_inversion.synthetic import (
     _ALL_ASSET_NAMES,
-    _BASE_WEIGHTS_POST_SHIFT,
-    _BASE_WEIGHTS_PRE_SHIFT,
     _BPS_SCALE,
-    _CYCLE_AMP,
-    _CYCLE_FREQ,
-    _CYCLE_PHASE,
     _DAILY_DRIFT,
-    _EQUITY_COL,
     _FACTOR_LOADINGS,
     _FACTOR_VOLS,
-    _GROSS_FLOOR,
     _N_BASIS,
     _N_FACTORS,
     _N_FUNDED,
     _OUTLIER_MAGNITUDE_HIGH,
     _OUTLIER_MAGNITUDE_LOW,
     _OVERLAY_COL,
-    _OVERLAY_CYCLE_AMP,
-    _OVERLAY_CYCLE_FREQ,
-    _OVERLAY_JITTER_STD,
-    _OVERLAY_MEAN_POST_SHIFT,
-    _OVERLAY_MEAN_PRE_SHIFT,
-    _RAW_FUNDED_WEIGHT_MAX,
-    _RAW_FUNDED_WEIGHT_MIN,
     _REFERENCE_MAX_OVERLAY_WEIGHT,
     _RET_FLOOR,
     _STALE_COLS,
-    _TARGET_CAP_BUFFER_RATIO,
-    _TARGET_WEIGHT_JITTER_STD,
+    _build_structural_constraints,
+    _simulate_targets_and_drift,
 )
 from portfolio_inversion.synthetic import _SPECIFIC_VOLS as _BASE_SPECIFIC_VOLS
 from portfolio_inversion.synthetic import _STD_FLOOR as _BASIS_STD_FLOOR
@@ -72,6 +56,9 @@ from portfolio_inversion.synthetic import _sample_shocks as _sample_student_or_g
 DURATION_TRUE_YEARS: Final[tuple[float, ...]] = (0.25, 4.5, 11.5, 8.5, 5.5, 0.0, 0.0)
 DURATION_PROXY_YEARS: Final[tuple[float, ...]] = (0.30, 4.3, 11.2, 8.7, 5.3, 0.0, 0.0)
 DURATION_OBS_NOISE_YEARS: Final[float] = 0.08
+# Portfolio-level coupon-sleeve duration contribution uncertainty (in years) for the linearized prior
+# ((d_proxy - D_tilde_bond) * 1_C)^T w ~ N(0, sigma^2), capturing reporting lag, intra-period drift,
+# and proxy-vs-true node duration mismatch scaled by the coupon-bearing bond sleeve share.
 DURATION_PRIOR_SIGMA_YEARS: Final[float] = 0.42
 DURATION_REPORT_LAG_PERIODS: Final[int] = 2
 
@@ -267,8 +254,7 @@ def calibrate_causal_warm_start_sig_eps(
     w_ws = solve_qp_clarabel(p_ws, q_ws, constraints)
     residuals = y_fit - x_fit @ w_ws
     mad_decimal = float(np.median(np.abs(residuals - float(np.median(residuals)))))
-    overlap_adj = float(np.sqrt(float(block_days)))
-    return float(max(NORMAL_CONSISTENT_MAD_FACTOR * mad_decimal / overlap_adj, _SIG_EPS_FLOOR))
+    return float(max(NORMAL_CONSISTENT_MAD_FACTOR * mad_decimal, _SIG_EPS_FLOOR))
 
 
 def build_coupon_sleeve_mask(n_assets: int) -> FloatArray:
@@ -290,7 +276,11 @@ def build_coupon_sleeve_duration_prior(
     sig_eps: float,
     is_break_regime: bool,
 ) -> GaussianLinearPrior:
-    """Build a linearized Gaussian prior from a lagged noisy coupon-sleeve modified duration report."""
+    """Build a linearized Gaussian prior from a lagged noisy coupon-sleeve modified duration report.
+
+    ``DURATION_PRIOR_SIGMA_YEARS`` specifies portfolio-level coupon-sleeve duration contribution
+    uncertainty (in years) on the linearized functional ``((d_proxy - D_tilde_bond) * 1_C)^T w``.
+    """
     coupon_weights = w_lagged * coupon_mask
     coupon_share = max(float(np.sum(coupon_weights)), _COUPON_SLEEVE_WEIGHT_FLOOR)
     reported_sleeve_duration = float((coupon_weights @ d_true) / coupon_share + obs_noise_years)
@@ -329,7 +319,9 @@ def build_lagged_duration_prior_adapter(
         sig_eps_t: float,
         is_break_regime: bool,
     ) -> tuple[GaussianLinearPrior, ...]:
-        lag_period = max(0, ctx.step_index - DURATION_REPORT_LAG_PERIODS)
+        if ctx.step_index < DURATION_REPORT_LAG_PERIODS:
+            return ()
+        lag_period = ctx.step_index - DURATION_REPORT_LAG_PERIODS
         prior = build_coupon_sleeve_duration_prior(
             dataset.w_true_periods[lag_period],
             float(obs_noise[lag_period]),
@@ -670,82 +662,6 @@ def run_ablation_study(
     )
 
 
-def _build_box_simplex_constraints(
-    funded_mask: NDArray[np.bool_],
-    *,
-    equity_cap: float,
-    overlay_cap: float,
-) -> LinearConstraints:
-    n_assets = int(funded_mask.shape[0])
-    eye_k = np.eye(n_assets, dtype=np.float64)
-    lower_neg = np.array(
-        [0.0] * _FUNDED_COUNT + ([overlay_cap] if n_assets > _FUNDED_COUNT else []),
-        dtype=np.float64,
-    )
-    upper_funded = [1.0] * _EQUITY_COL + [equity_cap]
-    upper_pos = np.array(
-        upper_funded + ([overlay_cap] if n_assets > _FUNDED_COUNT else []),
-        dtype=np.float64,
-    )
-    return LinearConstraints(
-        A_eq=funded_mask.astype(np.float64)[None, :],
-        b_eq=np.array([1.0], dtype=np.float64),
-        G_ineq=np.vstack([-eye_k, eye_k]),
-        h_ineq=np.concatenate([lower_neg, upper_pos]),
-    )
-
-
-def _simulate_period_targets(
-    cfg: SyntheticMarketConfig,
-    n_assets: int,
-    rng: np.random.Generator,
-) -> FloatArray:
-    equity_limit = _TARGET_CAP_BUFFER_RATIO * cfg.max_equity_weight
-    overlay_scale = cfg.max_overlay_weight / _OPEN_OVERLAY_CAP
-    overlay_limit = _TARGET_CAP_BUFFER_RATIO * cfg.max_overlay_weight
-    w_target = np.zeros((cfg.n_periods, n_assets), dtype=np.float64)
-
-    for period_idx in range(cfg.n_periods):
-        base_w = _BASE_WEIGHTS_PRE_SHIFT if period_idx < cfg.regime_shift_period else _BASE_WEIGHTS_POST_SHIFT
-        jitter = rng.normal(0.0, _TARGET_WEIGHT_JITTER_STD, size=_FUNDED_COUNT)
-        cycle_offset = _CYCLE_AMP * np.sin(_CYCLE_FREQ * period_idx + _CYCLE_PHASE) + jitter
-        raw_funded = np.clip(base_w + cycle_offset, _RAW_FUNDED_WEIGHT_MIN, _RAW_FUNDED_WEIGHT_MAX)
-        raw_funded = raw_funded / float(np.sum(raw_funded))
-        if raw_funded[_EQUITY_COL] > equity_limit:
-            raw_funded[:_EQUITY_COL] *= (1.0 - equity_limit) / float(np.sum(raw_funded[:_EQUITY_COL]))
-            raw_funded[_EQUITY_COL] = equity_limit
-        w_target[period_idx, :_FUNDED_COUNT] = raw_funded
-        if n_assets > _FUNDED_COUNT:
-            reg_mean = _OVERLAY_MEAN_PRE_SHIFT if period_idx < cfg.regime_shift_period else _OVERLAY_MEAN_POST_SHIFT
-            ov_mean = (reg_mean + _OVERLAY_CYCLE_AMP * np.cos(_OVERLAY_CYCLE_FREQ * period_idx)) * overlay_scale
-            ov_draw = ov_mean + float(rng.normal(0.0, _OVERLAY_JITTER_STD * overlay_scale))
-            w_target[period_idx, _OVERLAY_COL] = float(np.clip(ov_draw, -overlay_limit, overlay_limit))
-    return w_target
-
-
-def _propagate_buy_and_hold_drift(
-    w_target: FloatArray,
-    x_daily: FloatArray,
-    funded_mask: NDArray[np.bool_],
-    *,
-    period_starts: IntArray,
-    period_ends: IntArray,
-) -> tuple[FloatArray, FloatArray]:
-    n_periods, n_assets = w_target.shape
-    w_daily = np.zeros((x_daily.shape[0], n_assets), dtype=np.float64)
-    w_close = np.zeros((n_periods, n_assets), dtype=np.float64)
-    for period_idx in range(n_periods):
-        w_cur = w_target[period_idx].copy()
-        for day_idx in range(int(period_starts[period_idx]), int(period_ends[period_idx])):
-            w_daily[day_idx] = w_cur
-            gross = np.maximum(1.0 + x_daily[day_idx, funded_mask], _GROSS_FLOOR)
-            w_cur = w_cur.copy()
-            funded_next = w_cur[funded_mask] * gross
-            w_cur[funded_mask] = funded_next / float(np.sum(funded_next))
-        w_close[period_idx] = w_cur
-    return w_close, w_daily
-
-
 def generate_collinearity_scaled_fund(
     *,
     seed: int = DEFAULT_BASE_SEED,
@@ -777,17 +693,11 @@ def generate_collinearity_scaled_fund(
         _RET_FLOOR,
     )
 
-    w_target = _simulate_period_targets(cfg, n_assets, rng)
-    period_starts = np.arange(cfg.n_periods, dtype=np.int64) * cfg.days_per_period
-    period_ends = np.arange(1, cfg.n_periods + 1, dtype=np.int64) * cfg.days_per_period
-    period_starts.setflags(write=False)
-    period_ends.setflags(write=False)
-    w_close, w_daily = _propagate_buy_and_hold_drift(
-        w_target,
+    w_target, w_close, w_daily, period_starts, period_ends = _simulate_targets_and_drift(
+        cfg,
         x_daily,
         funded_mask,
-        period_starts=period_starts,
-        period_ends=period_ends,
+        rng,
     )
 
     x_effective = x_daily.copy()
@@ -814,10 +724,10 @@ def generate_collinearity_scaled_fund(
         dtype=np.float64,
     )
 
-    constraints = _build_box_simplex_constraints(
+    constraints = _build_structural_constraints(
         funded_mask,
-        equity_cap=cfg.max_equity_weight,
-        overlay_cap=cfg.max_overlay_weight,
+        cfg.max_equity_weight,
+        cfg.max_overlay_weight,
     )
     return SyntheticFundDataset(
         config=cfg,

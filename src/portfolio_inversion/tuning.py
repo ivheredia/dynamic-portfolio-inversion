@@ -130,6 +130,7 @@ class _DynamicAdapterState:
     current_lam: float
     current_eta: float
     last_break_step: int | None = None
+    last_seen_step: int | None = None
 
 
 def estimate_rolling_residual_scale(
@@ -151,7 +152,7 @@ def estimate_rolling_residual_scale(
     )
     residuals = y_fit - x_fit @ w_arr
     mad = float(np.median(np.abs(residuals - float(np.median(residuals)))))
-    scaled_mad = _hs.NORMAL_CONSISTENT_MAD_FACTOR * mad / float(np.sqrt(float(blk_days)))
+    scaled_mad = _hs.NORMAL_CONSISTENT_MAD_FACTOR * mad
     return float(max(scaled_mad, min_scale))
 
 
@@ -280,10 +281,10 @@ def _recalibrate_cv_if_due(
 ) -> None:
     if state.steps_since_cv < cfg.cv_recalibration_stride:
         return
-    state.steps_since_cv = 0
     completed_count = int(np.count_nonzero(ends <= ctx.period_start))
     if completed_count < cfg.min_cv_train_periods + _MIN_CV_OOS_PERIODS:
         return
+    state.steps_since_cv = 0
     start_p = max(0, completed_count - cfg.cv_lookback_periods)
     history_pad = max(cfg.window_days, cfg.warm_start_days)
     day0 = max(0, int(starts[start_p]) - history_pad)
@@ -332,7 +333,7 @@ def _evaluate_break_gate(
         min_l1_shift=cfg.break_min_l1_shift,
     )
     recent_break = (
-        state.last_break_step is not None and (ctx.step_index - state.last_break_step) <= _BREAK_COOLDOWN_STEPS
+        state.last_break_step is not None and 0 <= (ctx.step_index - state.last_break_step) <= _BREAK_COOLDOWN_STEPS
     )
     return lam_step, bool(recent_break or fast_jump)
 
@@ -358,13 +359,23 @@ def build_dynamic_step_adapter(
         raise ValueError("prior_builder must be callable or None.")
 
     cfg = DynamicAdaptationConfig() if config is None else config
+    mid_lam = cfg.lam_grid[len(cfg.lam_grid) // 2]
+    mid_eta = cfg.eta_grid[len(cfg.eta_grid) // 2]
     state = _DynamicAdapterState(
         steps_since_cv=cfg.cv_recalibration_stride,
-        current_lam=cfg.lam_grid[len(cfg.lam_grid) // 2],
-        current_eta=cfg.eta_grid[len(cfg.eta_grid) // 2],
+        current_lam=mid_lam,
+        current_eta=mid_eta,
     )
 
     def _adapter(ctx: _t.RollingStepContext) -> _t.RollingStepSpec:
+        if len(ctx.weights_history) == 0 or (
+            state.last_seen_step is not None and ctx.step_index <= state.last_seen_step
+        ):
+            state.steps_since_cv = cfg.cv_recalibration_stride
+            state.current_lam = mid_lam
+            state.current_eta = mid_eta
+            state.last_break_step = None
+        state.last_seen_step = ctx.step_index
         _recalibrate_cv_if_due(state, ctx, constraints, starts=starts, ends=ends, cfg=cfg)
         state.steps_since_cv += 1
         lam_step, is_break_regime = _evaluate_break_gate(state, ctx, cfg=cfg)

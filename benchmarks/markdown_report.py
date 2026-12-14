@@ -503,6 +503,22 @@ def format_benchmarks_markdown(bundle: FullBenchmarkBundle) -> str:
             "median QP latencies through `K = 40` assets."
         ),
         "",
+        "### Calibration Boundary (Zero Oracle Access)",
+        "",
+        (
+            "- **Causally Auto-Calibrated Online Parameters (Zero Oracle Access to `w_true`):** Turnover "
+            "regularization `lam_turn`, `CovBlend` shrinkage `penalty_blend_eta`, rolling Auto-MAD Huber threshold "
+            "`delta_m`, rolling normal-consistent Bayesian residual scale `sig_eps_m`, and `LM-HAC` structural-break "
+            "relaxation are calibrated online at each evaluation period strictly from past observable returns "
+            "`(X, y)` alone."
+        ),
+        (
+            "- **Fixed Structural Institutional Meta-Parameters:** Rolling horizon `window_days=126`, exponential "
+            "decay `halflife_days=35.0`, multiday compounding length `block_days=2`, candidate `OOS-CV` search "
+            "grids, and nominal break-test level `alpha` remain fixed by institutional design across all seeds and "
+            "regimes."
+        ),
+        "",
         f"### Representative Single-Fund Panel (`seed={bundle.base_seed}`, `kappa = {bundle.representative_dataset.condition_number:,.0f}`)",
         "",
         rep_table,
