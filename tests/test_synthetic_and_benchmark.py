@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
+import re
 import subprocess
 import sys
 import time
@@ -14,6 +17,7 @@ import pytest
 from hypothesis import given, settings
 
 import portfolio_inversion as pi
+from benchmarks.markdown_report import VERIFIED_BENCHMARK_REFERENCES
 from examples.collinear_curve_benchmark import (
     BenchmarkRow,
     format_markdown_table,
@@ -280,3 +284,88 @@ def test_benchmark_empirical_superiority_over_sharpe_and_exact_readme_sync() -> 
         check=True,
     )
     assert table_md in proc.stdout
+
+
+def _extract_readme_python_blocks(readme_text: str) -> list[str]:
+    pattern = re.compile(r"^```python\s*\n(.*?)^```\s*$", re.MULTILINE | re.DOTALL)
+    return [match.group(1) for match in pattern.finditer(readme_text)]
+
+
+def test_readme_python_snippets_execute_and_references_katex_hygiene() -> None:
+    readme_text = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+
+    # 1. Execute every ```python ... ``` fenced block in an isolated namespace
+    python_blocks = _extract_readme_python_blocks(readme_text)
+    assert len(python_blocks) >= 2, f"Expected >= 2 Python blocks in README.md, got {len(python_blocks)}."
+
+    outputs: list[str] = []
+    for idx, code_block in enumerate(python_blocks, start=1):
+        buf = io.StringIO()
+        isolated_ns: dict[str, Any] = {"__name__": f"__readme_block_{idx}__"}
+        with contextlib.redirect_stdout(buf):
+            exec(compile(code_block, f"<README.md:python_block_{idx}>", "exec"), isolated_ns)
+        out = buf.getvalue().strip()
+        assert out, f"README.md Python block {idx} produced empty stdout."
+        outputs.append(out)
+
+    assert "violation=" in outputs[0]
+    assert "Weight MAE: 2.27 pp | Turnover: 2.95 pp" in outputs[1]
+
+    # 2. Assert all 17 verified benchmark references appear verbatim before Citation
+    assert len(VERIFIED_BENCHMARK_REFERENCES) == 17
+    refs_pos = readme_text.find("## References")
+    cite_pos = readme_text.find("## Citation")
+    assert 0 <= refs_pos < cite_pos, "README.md must include '## References' before '## Citation'."
+    for ref_entry in VERIFIED_BENCHMARK_REFERENCES:
+        assert ref_entry in readme_text, f"Missing verified reference in README.md: {ref_entry}"
+
+    # 3. Assert KaTeX display math delimiters start at column 0 on own line with balanced even count
+    in_fence = False
+    display_delim_lines: list[int] = []
+    in_display_math = False
+    for lineno, line in enumerate(readme_text.splitlines(), start=1):
+        stripped = line.lstrip()
+        if stripped.startswith("```"):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        if "$$" in line:
+            assert line == "$$", f"README.md:L{lineno} display math '$$' must sit alone at column 0: {line!r}"
+            display_delim_lines.append(lineno)
+            in_display_math = not in_display_math
+            continue
+        if in_display_math:
+            assert "*" not in line, f"README.md:L{lineno} use '\\ast' instead of '*' inside display math: {line!r}"
+        else:
+            no_code_line = re.sub(r"`[^`]*`", "", line)
+            assert r"\begin{aligned}" not in no_code_line, (
+                f"README.md:L{lineno} '\\begin{{aligned}}' prohibited inside single-line math."
+            )
+            inline_spans = re.findall(r"\$([^$]+)\$", no_code_line)
+            assert no_code_line.count("$") == 2 * len(inline_spans), (
+                f"README.md:L{lineno} unbalanced inline '$' delimiters: {line!r}"
+            )
+            for span in inline_spans:
+                assert "*" not in span, f"README.md:L{lineno} use '\\ast' instead of '*' in inline math ${span}$."
+
+    assert len(display_delim_lines) >= 4
+    assert len(display_delim_lines) % 2 == 0, f"Unbalanced '$$' count in README.md at lines {display_delim_lines}."
+
+    # 4. Assert numbered figure captions and institutional asset labels (zero internal identifiers)
+    fig1_pos = readme_text.find("*Figure 1.")
+    fig2_pos = readme_text.find("*Figure 2.")
+    fig3_pos = readme_text.find("*Figure 3.")
+    assert 0 <= fig1_pos < fig2_pos < fig3_pos, "README.md must include sequential *Figure 1..3.* captions."
+    for internal_token in (
+        "short_rate",
+        "govt_mid",
+        "govt_long",
+        "linker_long",
+        "corp_credit",
+        "global_equity",
+        "fx_forward_overlay",
+        "w_short_rate",
+        "Linker Long",
+    ):
+        assert internal_token not in readme_text, f"Internal asset token {internal_token!r} leaked into README.md."

@@ -10,43 +10,55 @@ Domain-agnostic convex optimization library in Python for inferring latent, time
 
 ![Collinear Yield-Curve & FX Forward Overlay Recovery](docs/assets/fig1_portfolio_share_vs_naive.svg)
 
+*Figure 1. Out-of-sample funded asset-class shares and unfunded FX forward overlay recovery across 36 evaluation periods (seed 2026): classical monthly RBSA (Panel A) vs. causal dynamic CovBlend + Auto-MAD Huber + 2-day block inversion (Panel B).*
+
 > **60-Second Visual Contrast (`seed=2026`, $\kappa(\Sigma) \approx 4{,}860$):** Classical monthly return-based style analysis (top) hallucinates **`57.90 pp/period`** of phantom collinear weight oscillation across adjacent bond buckets, whereas causal dynamic `CovBlend` + Auto-MAD Huber + `2`-day block inversion with online walk-forward `OOS-CV` and `LM-HAC` break adaptation (bottom) cuts weight MAE by **64.7%** (`6.43 pp` $\to$ `2.27 pp`, `OOS Adj. R2 = 0.9347`) and suppresses phantom oscillation below true buy-and-hold drift turnover (**`2.95 pp` vs. `4.56 pp` true**) while recovering all six funded sleeves, the `P26` tactical regime shift, and the unfunded `FX Forward Overlay`.
 
 ---
 
 ## Mathematical Problem Formulation
 
-Classical return-based style analysis (Sharpe, 1992) estimates portfolio holdings independently on short rolling windows via constrained ordinary least squares. In multi-asset institutional markets, naive window-by-window regression breaks down under four simultaneous frictions:
+Classical return-based style analysis estimates portfolio weights independently on short rolling windows via constrained quadratic programming. In institutional multi-asset markets, independent window regressions break down under four structural frictions:
 
-1. **Severe Fixed-Income Collinearity:** Adjacent sovereign, inflation-linked, and corporate duration buckets exhibit condition numbers $\kappa(\Sigma) \sim 10^3\text{--}10^4$, amplifying small return perturbations into `50--75 pp` of spurious period-to-period weight oscillation.
-2. **Asynchronous `T+1` Stale Pricing:** Less liquid long-duration and credit instruments partially reflect prior-day valuations in daily net asset values (Scholes & Williams, 1977; Getmansky, Lo & Makarov, 2004), inducing systematic downward attenuation bias in 1-day contemporaneous regressions.
-3. **Heavy Tails & Isolated NAV Glitches:** Fat-tailed return innovations and isolated valuation outliers distort quadratic loss surfaces.
-4. **Intra-Period Buy-and-Hold Drift & Unfunded Overlays:** Funded weights drift endogenously on the simplex $\sum_{j \in \mathcal{F}} w_j = 1$ between rebalance dates, while unfunded derivative overlays (such as currency forwards) contribute return exposure outside the funded capital budget.
+1. **Severe Fixed-Income Yield-Curve Collinearity:** Adjacent sovereign, inflation-linked, and corporate duration buckets exhibit covariance condition numbers $\kappa(\Sigma) \sim 10^3\text{--}10^4$, amplifying minor return noise into `50–75 pp` of phantom period-to-period weight oscillation (Sharpe, 1992; Lobosco & DiBartolomeo, 1997; ter Horst, Nijman, & de Roon, 2004).
+2. **Asynchronous $T+1$ Stale Pricing & Illiquidity Smoothing:** Less liquid long-duration and credit instruments partially reflect prior-day valuations in daily net asset values, inducing serial correlation and downward attenuation bias in contemporaneous 1-day factor loadings (Scholes & Williams, 1977; Dimson, 1979; Getmansky, Lo, & Makarov, 2004).
+3. **Heavy-Tailed Return Innovations & Isolated NAV Outliers:** Fat-tailed market shocks and isolated valuation glitches distort quadratic least-squares surfaces unless bounded by a linear-tail M-estimator (Huber, 1964).
+4. **Time-Varying Tactical Allocations, Simplex Drift & Unfunded Overlays:** Portfolio weights evolve across rebalances and drift endogenously on the funded simplex between period cuts, while unfunded derivative overlays contribute return exposure outside the funded capital budget (Fung & Hsieh, 1997; Swinkels & Van der Sluis, 2006; Mamaysky, Spiegel, & Zhang, 2008).
 
-At each evaluation period $m$, `dynamic-portfolio-inversion` solves a strictly causal convex program over the trailing exponentially weighted window (optionally aggregated into $k$-day compounded return blocks $r_b^{(k)}$ normalized by $1/\sqrt{k}$):
+Let $X \in \mathbb{R}^{T \times K}$ denote daily benchmark returns and $y \in \mathbb{R}^T$ denote daily fund returns across $K$ instruments partitioned into funded sleeves $\mathcal{F} \subseteq \{1, \dots, K\}$ and unfunded overlays $\mathcal{U} = \{1, \dots, K\} \setminus \mathcal{F}$. At period $m$ ending at trading day $e_m$, a trailing window of $W$ trading days carries normalized exponential decay weights $\omega_i \propto 2^{-(W-i)/h}$ for $i = 1, \dots, W$ ($\sum_{i=1}^W \omega_i = 1$, half-life $h > 0$). To mitigate nonsynchronous stale-pricing attenuation, the window is aggregated into $B_m$ overlapping $k$-day compounded return blocks normalized to daily variance scale,
 
 $$
-\hat{w}_m = \arg\min_{w \in \mathcal{C}_m} \; \sum_{b=1}^{B_m} \tilde{\omega}_b \, \rho_{\delta_m}\!\left(s \cdot \bigl(y_b^{(k)} - X_b^{(k)\top} w\bigr)\right) + \lambda_{\text{turn},m} (w - \hat{w}_{m-1})^\top M_m (w - \hat{w}_{m-1}) + \gamma \|w - w_{\text{prior}}\|_2^2 + \sum_{p \in \mathcal{P}_m} \frac{\psi_p}{2} (a_p^\top w - \mu_p)^2
+y_b^{(k)} = \frac{1}{\sqrt{k}}\!\left(\prod_{j=0}^{k-1}(1 + y_{t_b + j}) - 1\right), \qquad X_{b,i}^{(k)} = \frac{1}{\sqrt{k}}\!\left(\prod_{j=0}^{k-1}(1 + X_{t_b + j, i}) - 1\right),
 $$
 
-subject to linear equality, simplex, and box constraints $A_{\text{eq}} w = b_{\text{eq}}$, $G_{\text{ineq}} w \le h_{\text{ineq}}$, and optional hard or soft-slack second-order cone risk bounds $\|L_c (w - w_{c,0})\|_2 \le \sigma_c + \xi_c$:
+with normalized block weights $\tilde{\omega}_b \ge 0$ ($\sum_{b=1}^{B_m} \tilde{\omega}_b = 1$, reducing to $B_m = W$ and $\tilde{\omega}_b = \omega_b$ for $k = 1$) and percentage return scale $s = 100$. At each period $m$, the estimator solves the strictly causal convex program
 
-- **Auto-MAD Huber Loss ($\rho_{\delta_m}$):** Causally calibrated at 95% Gaussian efficiency ($\delta_m = 1.345 \times 1.4826 \times \text{MAD}$) from pre-evaluation warm-start or trailing block residuals, formulated as an exact interior-point epigraph program in `Clarabel`.
-- **Shrinkage-Blended `CovBlend` Turnover Geometry ($M_m$):** Trace-normalized shrinkage blend $(1 - \eta_m)(H_m / \bar{h}_m) + \eta_m I_K$ (via walk-forward `OOS-CV` or analytical Ledoit–Wolf shrinkage) that strongly penalizes return-equivalent swaps across collinear bond nodes while preserving full-rank identifiability.
-- **Kish-Scaled Linear Gaussian Priors ($\mathcal{P}_m$):** Precision weights scaled by rolling normal-consistent residual scale $\sigma_{\varepsilon,m}$ and inversely by the unique-day Kish effective sample size $W_{\text{eff}} = 1 / \sum_i \omega_i^2$ so Bayesian prior influence remains invariant to window length, decay half-life, and overlapping block aggregation.
-- **Causal Online Self-Tuning & Break Relaxation (`OOS-CV + LM-HAC`):** Walk-forward 1-step-ahead Huber out-of-sample cross-validation selects $(\lambda_{\text{turn}}, \eta)$ from past returns alone, while `LM-HAC` structural-break detection relaxes $\lambda_{\text{turn},m}$ during genuine tactical reallocations.
+$$
+\begin{aligned}
+\hat{w}_m = \arg\min_{w \in \mathbb{R}^K,\, \xi \ge 0} \quad & \sum_{b=1}^{B_m} \tilde{\omega}_b \, \rho_{\delta_m}\!\Bigl(s \bigl(y_b^{(k)} - X_b^{(k)\top} w\bigr)\Bigr) + \lambda_m (w - \hat{w}_{m-1})^\top M_m (w - \hat{w}_{m-1}) \\
+& + \gamma \|w - w_0\|_2^2 + \sum_{p \in \mathcal{P}_m} \psi_p (a_p^\top w - \mu_p)^2 + \sum_{c \in \mathcal{K}_m} \tau_c \!\left(s \xi_c + \tfrac{1}{2}(s \xi_c)^2\right)
+\end{aligned}
+$$
 
-> **Transparent Calibration Boundary (Zero Oracle Access):** All dynamic tuning parameters—turnover regularization `lam_turn`, `CovBlend` shrinkage `penalty_blend_eta`, rolling Auto-MAD threshold $\delta_m$, rolling normal-consistent Bayesian residual scale $\sigma_{\varepsilon,m}$, and `LM-HAC` break relaxation—are causally auto-calibrated online from strictly past observable returns `(X, y)` alone (**zero oracle access to `w_true`**). Structural institutional meta-parameters remain fixed by design (`window_days=126`, `halflife_days=35.0`, `block_days=2`, candidate CV grids, and nominal break test level `alpha`).
+subject to linear budget and box constraints $A_{\text{eq}} w = b_{\text{eq}}$ (such as $\sum_{i \in \mathcal{F}} w_i = 1$), $G_{\text{ineq}} w \le h_{\text{ineq}}$, and second-order cone risk bounds $\|L_c (w - w_{c,0})\|_2 \le \sigma_c + \xi_c$ for $c \in \mathcal{K}_m$ (with $\xi_c \equiv 0$ for hard cones and $\xi_c \ge 0$, $\tau_c > 0$ for soft-slack cones; Lobo, Vandenberghe, Boyd, & Lebret, 1998), solved to interior-point optimality via Clarabel (Goulart & Chen, 2026; quadratic baselines cross-checked against OSQP, Stellato et al., 2020):
+
+- **Outlier-Robust Huber Loss ($\rho_{\delta_m}$):** $\rho_{\delta_m}(e) = e^2$ for $|e| \le \delta_m$ and $2\delta_m |e| - \delta_m^2$ for $|e| > \delta_m$ (converging smoothly to weighted least squares as $\delta_m \to \infty$), with threshold $\delta_m = 1.345 \times 1.4826 \times \text{MAD}(e_m^{(0)})$ calibrated at 95% asymptotic Gaussian efficiency from trailing percentage residuals $e_m^{(0)}$ (Huber, 1964).
+- **Shrinkage-Blended Turnover Metric ($M_m$):** $M_m = (1 - \eta_m)(H_m / \bar{h}_m) + \eta_m I_K$, where $H_m = s^2 \sum_{b=1}^{B_m} \tilde{\omega}_b X_b^{(k)} X_b^{(k)\top}$ is the weighted block Gram matrix, $\bar{h}_m = \frac{1}{K}\text{tr}(H_m)$, $\lambda_m \ge 0$ governs temporal coupling to $\hat{w}_{m-1}$, and $\eta_m \in (0, 1]$ is the linear shrinkage intensity toward the identity $I_K$ (Ledoit & Wolf, 2004).
+- **Kish-Scaled Linear Gaussian Priors ($\mathcal{P}_m$) & Anchor Ridge ($\gamma, w_0$):** Soft linear beliefs $a_p^\top w \sim \mathcal{N}(\mu_p, \sigma_p^2)$ enter with precision $\psi_p = \nu_p (s \hat{\sigma}_{\varepsilon,m})^2 / (W_{\text{eff},m} \sigma_p^2)$, where $\nu_p \ge 0$ is an optional prior weight multiplier, $\hat{\sigma}_{\varepsilon,m}$ is the causal normal-consistent MAD residual scale, and $W_{\text{eff},m} = (\sum_{i=1}^W \omega_i)^2 / \sum_{i=1}^W \omega_i^2 = 1 / \sum_{i=1}^W \omega_i^2$ is the unique-day Kish effective sample size (Kish, 1965); $\gamma \ge 0$ optionally shrinks $w$ toward a fixed anchor vector $w_0 \in \mathbb{R}^K$.
+- **Causal Online Self-Tuning & Break Gating:** At periodic intervals, 1-step-ahead walk-forward Huber out-of-sample cross-validation over strictly completed past periods selects $(\lambda_m, \eta_m)$, while an HC2-studentized (MacKinnon & White, 1985), MAD-Winsorized Newey–West HAC Lagrange Multiplier break test (Newey & West, 1987) temporarily relaxes $\lambda_m$ during genuine tactical regime shifts.
+
+> **Calibration Boundary (Zero Oracle Access):** All dynamic tuning quantities—turnover regularization $\lambda_m$, covariance shrinkage intensity $\eta_m$, rolling Huber threshold $\delta_m$, normal-consistent residual scale $\hat{\sigma}_{\varepsilon,m}$, and HAC structural-break relaxation—are causally calibrated online at period $m$ strictly from past observable returns $(X, y)$ alone (**zero oracle access to true weights $w_m^\ast$**). Structural institutional meta-parameters remain fixed by design across all seeds and regimes ($W = 126$ trading days, $h = 35$ trading days, $k = 2$ days, candidate cross-validation grids, and nominal break-test significance level $\alpha$).
 
 ---
 
-## Core Capabilities
+## Primary Public API
 
-- **Single-Window Convex Inversion (`invert_window`):** Unified interface for quadratic (`loss="l2"`), Auto-MAD Huber (`loss="huber"`), L1-turnover, and second-order cone risk-constrained (`ConicRiskConstraint`) portfolio inversion via `Clarabel`, plus cross-solver parity implementations (`OSQP`, `CVXOPT`, `SciPy`).
-- **Causal Multi-Period Rolling Engine (`invert_rolling`):** Supports fixed `step_days` or arbitrary `period_starts` / `period_ends` grids in pure `NumPy`, causal pre-evaluation warm-start, overlapping $k$-day block compounding (`block_days`), 1-step-ahead out-of-sample tracking diagnostics, and an optional read-only `step_adapter` callback with mathematically enforced zero look-ahead ($\max |\Delta \hat{w}| = 0$).
-- **Causal Walk-Forward Self-Tuning & Step Adaptation (`tuning`):** 1-step-ahead walk-forward Huber OOS cross-validation (`select_regularization_oos_cv`), normal-consistent $k$-day block MAD residual scale estimation (`estimate_rolling_residual_scale`), and stateful online step adaptation combining periodic `OOS-CV` recalibration, `LM-HAC` structural-break turnover relaxation, and break-guarded Bayesian prior scaling (`DynamicAdaptationConfig`, `build_dynamic_step_adapter`).
-- **Econometric & Structural-Break Diagnostics (`diagnostics`):** Multiday compounded block builder (`build_multiday_block_samples`), adjusted $R^2$, tracking error, excess kurtosis, residual autocorrelation (`compute_residual_diagnostics`), and an HC2-studentized, MAD-Winsorized Newey–West HAC Lagrange Multiplier break test with Welch–Satterthwaite effective degrees of freedom (`test_lm_hac_structural_break`).
-- **Non-Circular Synthetic Benchmark Laboratory (`synthetic`):** Parametric multi-factor market generator (`generate_synthetic_fund`) featuring collinear yield-curve loadings, daily buy-and-hold drift, `T+1` partial stale pricing, Student-$t$ innovations, basis tracking noise, isolated outliers, tactical regime shifts, and zero-oracle structural constraints.
+- **`invert_rolling`:** Causal multi-period rolling engine supporting custom period cuts, pre-evaluation warm-start, overlapping $k$-day block compounding, 1-step-ahead out-of-sample diagnostics, and automatic online self-tuning (`lam_turn="auto"`).
+- **`invert_window`:** Unified single-window solver for Auto-MAD Huber, quadratic L2, L1-turnover, and second-order cone risk-constrained portfolio inversion via `Clarabel` (with `OSQP`, `CVXOPT`, and `SciPy` verification backends).
+- **`LinearConstraints.from_bounds`:** Ergonomic builder for elementwise box bounds and funded-sleeve budget conservation ($\sum_{i \in \mathcal{F}} w_i = 1$) alongside unfunded derivative overlays.
+- **`GaussianLinearPrior`:** Soft Bayesian linear belief ($a_p^\top w \sim \mathcal{N}(\mu_p, \sigma_p^2)$) with automatic Kish effective sample-size calibration and normal-consistent MAD residual noise estimation (`sig_eps=None`).
+- **`ConicRiskConstraint`:** Hard or exact $L_1 + L_2$ soft-slack ellipsoidal volatility cone ($\|L_c(w - w_{c,0})\|_2 \le \sigma_c + \xi_c$).
+- **`test_lm_hac_structural_break`:** HC2-studentized, MAD-Winsorized Newey–West HAC Lagrange Multiplier structural-break test with Welch–Satterthwaite effective degrees of freedom.
 
 ---
 
@@ -80,30 +92,26 @@ X_win = rng.normal(0.0002, 0.008, size=(n_days, n_assets))
 w_true = np.array([0.35, 0.30, 0.20, 0.15])
 y_win = X_win @ w_true + rng.normal(0.0, 0.0005, size=n_days)
 
-# Full-investment simplex: 1^T w == 1, 0 <= w_j <= 1
-constraints = LinearConstraints(
-    A_eq=np.ones((1, n_assets)),
-    b_eq=np.array([1.0]),
-    G_ineq=np.vstack([-np.eye(n_assets), np.eye(n_assets)]),
-    h_ineq=np.concatenate([np.zeros(n_assets), np.ones(n_assets)]),
-)
+# Full-investment long-only simplex: sum(w) == 1 with 0 <= w_i <= 1
+constraints = LinearConstraints.from_bounds(n_assets, lower=0.0, upper=1.0, funded_sum=1.0)
 
+# Soft portfolio modified-duration belief (in years); omitting sig_eps=None
+# causally auto-estimates residual noise scale via normal-consistent MAD in (X_win, y_win) units
 duration_prior = GaussianLinearPrior(
     name="portfolio_duration_years",
     a_vec=np.array([0.5, 3.5, 8.0, 0.0]),
     target=3.2,
     sigma=0.6,
-    sig_eps=0.05,
 )
 
+# Auto-MAD Huber loss and Ledoit-Wolf CovBlend turnover geometry are active by default
 result = invert_window(
     X_win,
     y_win,
     constraints,
-    loss="huber",
+    halflife_days=35.0,
     w_prev=np.full(n_assets, 0.25),
     lam_turn=0.5,
-    penalty_metric="cov_blend",
     gaussian_priors=[duration_prior],
 )
 print(np.round(result.weights, 4), f"violation={result.primal_violation:.2e}")
@@ -113,23 +121,17 @@ print(np.round(result.weights, 4), f"violation={result.primal_violation:.2e}")
 
 ```python
 from portfolio_inversion import (
-    DynamicAdaptationConfig,
     SyntheticMarketConfig,
-    build_dynamic_step_adapter,
     evaluate_weight_recovery,
     generate_synthetic_fund,
     invert_rolling,
 )
 
 dataset = generate_synthetic_fund(SyntheticMarketConfig(seed=2026))
-adapt_cfg = DynamicAdaptationConfig(window_days=126, halflife_days=35.0, block_days=2)
-step_adapter = build_dynamic_step_adapter(
-    dataset.constraints,
-    period_starts=dataset.period_starts,
-    period_ends=dataset.period_ends,
-    config=adapt_cfg,
-)
 
+# block_days=2 aggregates overlapping 2-day compounded returns to mitigate T+1 stale pricing.
+# By default, lam_turn="auto" and preserve_unblocked_kish=True run causal walk-forward
+# OOS-CV + CovBlend + Auto-MAD Huber + LM-HAC break gating with zero manual adapter boilerplate.
 rolling = invert_rolling(
     dataset.X_daily,
     dataset.y_daily,
@@ -137,14 +139,7 @@ rolling = invert_rolling(
     period_starts=dataset.period_starts,
     period_ends=dataset.period_ends,
     eval_start_period=dataset.eval_start_period,
-    window_days=adapt_cfg.window_days,
-    halflife_days=adapt_cfg.halflife_days,
-    warm_start_days=252,
-    loss="huber",
-    penalty_metric="cov_blend",
-    block_days=adapt_cfg.block_days,
-    preserve_unblocked_kish=True,
-    step_adapter=step_adapter,
+    block_days=2,
 )
 
 metrics = evaluate_weight_recovery(
@@ -158,7 +153,7 @@ print(f"Weight MAE: {metrics.mae_pp:.2f} pp | Turnover: {rolling.mean_l1_turnove
 
 ## Reproducible Benchmark: Collinear Yield Curve & `T+1` Stale Pricing
 
-The executable script [`examples/collinear_curve_benchmark.py`](examples/collinear_curve_benchmark.py) evaluates three estimators across `36` out-of-sample periods (following a `12`-period causal warm-up, `21` trading days per period, `seed=2026`) on a non-circular `7`-asset synthetic fund (`short_rate`, `govt_mid`, `govt_long`, `linker_long`, `corp_credit`, `global_equity`, and unfunded `fx_forward_overlay`) with covariance condition number $\kappa(\Sigma) \approx 4{,}860$, `8%` `T+1` stale pricing on long-duration and credit assets, Student-$t(\nu=5)$ factor/idiosyncratic shocks, `55 bps` jump outliers (`1.4%` daily probability), daily buy-and-hold drift (`4.56 pp` true mean L1 turnover), and a `31.6 pp` L1 tactical target regime shift at period `26`:
+[`examples/collinear_curve_benchmark.py`](examples/collinear_curve_benchmark.py) benchmarks three estimators across `36` out-of-sample periods (`12`-period causal warm-up, `21` trading days/period, `seed=2026`) on a non-circular `7`-asset synthetic fund—`Cash / T-Bills`, `Mid-Term Government Bonds (3–5y)`, `Long-Term Government Bonds (7–15y)`, `Inflation-Linked Bonds`, `Corporate Credit`, `Global Equities`, and an unfunded `FX Forward Overlay`—featuring $\kappa(\Sigma) \approx 4{,}860$, `8%` `T+1` stale pricing on long-duration and credit sleeves, Student-$t(\nu=5)$ shocks, `55 bps` jump outliers, daily buy-and-hold drift (`4.56 pp` true L1 turnover), and a `31.6 pp` tactical regime shift at `P26`:
 
 | Method | Weight MAE (pp) | Weight RMSE (pp) | Mean L1 Turnover (pp) | OOS Adj. R2 | OOS TE (bps) |
 | :--- | ---: | ---: | ---: | ---: | ---: |
@@ -168,18 +163,16 @@ The executable script [`examples/collinear_curve_benchmark.py`](examples/colline
 
 ![Collinear Yield-Curve Factor Correlations and Signed RMS Weight-Error Coupling](docs/assets/fig2_collinearity_and_error_correlations.svg)
 
-**Key Econometric Takeaways:**
+*Figure 2. Multi-asset factor return correlation matrix (Panel A) and signed RMS weight-error coupling under classical monthly RBSA (Panel B) vs. dynamic CovBlend + 2-day block inversion with a noisy lagged duration prior (Panel C).*
 
-- **Elimination of Collinear Phantom Turnover:** `Dynamic CovBlend + Huber + 2d Blocks` (causally self-tuned via walk-forward `OOS-CV` and `LM-HAC` break gating) reduces weight recovery MAE by **64.7%** (`6.43 pp` $\to$ `2.27 pp`), weight RMSE by **68.4%** (`9.34 pp` $\to$ `2.95 pp`), and estimated L1 turnover by **94.9%** (`57.90 pp` $\to$ `2.95 pp`, suppressing phantom oscillation below the true underlying drift-and-shift turnover of `4.56 pp`) relative to classical monthly RBSA. Adding a noisy 2-period-lagged coupon-sleeve duration prior collapses 4-node yield-curve MAE on `seed=2026` by **69.7%** (`8.60 pp` $\to$ `2.60 pp`), extinguishing the large off-diagonal error substitutions (`-7.6` to `-9.3 pp`) visible above.
-- **Overcoming `T+1` Stale-Pricing Attenuation & Jump Outliers:** Under `8%` asynchronous `T+1` pricing and `55 bps` jump shocks, 1-day L2 regression (`Rolling EWMA + Isotropic Turnover QP`) attains a slightly higher 1-day contemporaneous $R^2_{\text{adj}}$ (`0.9366` vs. `0.9347`) by fitting lagged daily NAV innovations (`3.32 pp` weight RMSE, `2.76 pp` MAE). Aggregating overlapping `2`-day compounded blocks (`block_days=2`) with `CovBlend`, Auto-MAD Huber loss, and online `OOS-CV + LM-HAC` adaptation mitigates stale-pricing attenuation and jump leverage, lowering weight RMSE from `3.32 pp` to `2.95 pp` (`-11.2%`) and weight MAE from `2.76 pp` to `2.27 pp` (`-17.6%`) while outperforming classical RBSA out of sample (`OOS Adj. R2 = 0.9347` vs. `0.9282`).
+- **Collinear Curve Identifiability:** `CovBlend` penalizes return-equivalent swaps across adjacent duration buckets, while adding a noisy 2-period-lagged coupon-sleeve duration prior cuts 4-node yield-curve MAE on `seed=2026` by **69.7%** (`8.60 pp` $\to$ `2.60 pp`), extinguishing the `-7.6` to `-9.3 pp` off-diagonal error substitutions in Figure 2.
+- **Stale-Pricing & Outlier Robustness:** Although 1-day L2 `Isotropic Turnover QP` overfits lagged daily NAV innovations to post a slightly higher contemporaneous 1-day $R^2_{\text{adj}}$ (`0.9366` vs. `0.9347`), `2`-day block compounding with Auto-MAD Huber loss lowers weight MAE by **17.6%** (`2.76 pp` $\to$ `2.27 pp`) and RMSE by **11.2%** (`3.32 pp` $\to$ `2.95 pp`).
 
-Reproduce the table verbatim in under `1` second:
+Reproduce the table verbatim in under `1` second (`--include-timing` appends median per-period solve latency):
 
 ```bash
 .venv/bin/python examples/collinear_curve_benchmark.py
 ```
-
-*(Pass `--include-timing` to append machine-dependent median per-period solve times in milliseconds.)*
 
 ---
 
@@ -187,14 +180,16 @@ Reproduce the table verbatim in under `1` second:
 
 ![Microstructure T+1 Attenuation, 2.5x Volatility Crisis SOCP Cones, and 4-Solver Speed](docs/assets/fig3_microstructure_crisis_and_solvers.svg)
 
-Beyond the single-fund panel above, the full `6`-study Monte Carlo benchmark suite ([`docs/BENCHMARKS.md`](docs/BENCHMARKS.md)) validates multi-seed accuracy, extreme condition numbers, structural-break size control, crisis risk cones, and four falsified negative-control heuristics with zero oracle access to true weights:
+*Figure 3. Asynchronous T+1 stale-pricing attenuation sweep (Panel A), soft-slack vs. hard SOCP volatility cones during a 2.5x crisis shock (Panel B), and 4-solver QP optimality parity and solve latency (Panel C).*
 
-- **50-Seed Multi-Asset Ablation & Collinearity Sweep (`Studies 1 & 2`):** Lowers mean weight recovery MAE by **69.7%** (`7.19 pp` $\to$ `2.18 pp`, **100.0%** paired win rate across `50` seeds) and phantom L1 turnover from `68.04 pp` to `3.06 pp` (`4.40 pp` true drift-and-shift turnover), maintaining stable curve recovery across funded covariance condition numbers $\kappa(\Sigma) \in [170, 85{,}925]$ and clamping spurious FX forward hallucination to exact **`0.0000 pp`** on cash-only mandates.
-- **`T+1` Stale-Pricing Microstructure & Fat-Tailed Break Detection (`Studies 3 & 4`):** Overlapping `2`-day compounded blocks cut 4-node curve MAE at `45%` `T+1` stale pricing (`7.00 pp` $\to$ `4.60 pp`, outperforming falsified squared-magnitude day weighting at `7.24 pp`), unique-day Kish calibration prevents `2.00x` multi-horizon stacking dilution ($W_{\text{eff}} = 85.60$ vs. $170.92$), and `test_lm_hac_structural_break` holds Type-I false alarms to **`0.8%` vs. `27.8%`** for classical homoskedastic $\chi^2$ at nominal $\alpha = 1.0\%$ under Student-$t(\nu=4)$ tails (**96.8%** detection power on `+18 pp` shifts).
-- **Crisis `SOCP` Resilience Under a `2.5x` Volatility Surge (`Study 5`):** Under an invested liquidity cap (`w_short_rate <= 20%`), exact $L_1 + L_2$ soft-slack second-order risk cones incur **`0` vs. `9` `PrimalInfeasible` crashes** compared with hard `SOCP` cones while remaining strictly inactive (`0.0000%` slack, $\max |\Delta \hat{w}| < 10^{-9}$) in calm regimes.
-- **Sub-Millisecond `Clarabel` Speed & 4-Solver Optimality Parity (`Study 6`):** Solves `7`-asset windows in **`~0.14 ms`** median QP latency with **`12.5` digits of primal agreement** against `CVXOPT` and `OSQP` (`< 1 ms` median QP latency up to `K = 40` funded assets and `W = 504` days).
+The `6`-study Monte Carlo validation suite in **[`docs/BENCHMARKS.md`](docs/BENCHMARKS.md)** (including `Figures 4–5`, `[P10, P50, P90]` error intervals, and four falsified negative-control heuristics) confirms out-of-sample robustness with zero oracle access:
 
-Read the complete 6-study quantitative report, `[P10, P50, P90]` confidence intervals, negative-control falsifications, and Figures 4–5 in **[`docs/BENCHMARKS.md`](docs/BENCHMARKS.md)**, or regenerate and verify the entire suite deterministically:
+- **50-Seed Ablation & Collinearity Sweep (`Studies 1 & 2`):** Cuts mean weight MAE by **69.7%** (`7.19 pp` $\to$ `2.18 pp`, **100.0%** paired win rate) and phantom turnover from `68.04 pp` to `3.06 pp` (`4.40 pp` true), remaining stable across $\kappa(\Sigma) \in [170, 85{,}925]$ and clamping spurious `FX Forward Overlay` exposure to exact **`0.0000 pp`** on cash-only funds.
+- **`T+1` Microstructure & Fat-Tailed Break Control (`Studies 3 & 4`):** `2`-day blocks cut 4-node curve MAE at `45%` stale pricing (`7.00 pp` $\to$ `4.60 pp`), unique-day Kish scaling prevents `2.00x` multi-horizon stacking dilution ($W_{\text{eff}} = 85.60$ vs. $170.92$), and `LM-HAC` holds Type-I false alarms to **`0.8%` vs. `27.8%`** for homoskedastic $\chi^2$ at $\alpha = 1.0\%$ under Student-$t(\nu=4)$ tails (**96.8%** power on `+18 pp` shifts).
+- **Crisis `SOCP` Resilience (`Study 5`):** Under an invested cash cap (`Cash / T-Bills <= 20%`), exact $L_1 + L_2$ soft-slack volatility cones survive a `2.5x` volatility surge with **`0` vs. `9` `PrimalInfeasible` crashes** while remaining strictly inactive (`0.0000%` slack, $\max |\Delta \hat{w}| < 10^{-9}$) in calm markets.
+- **Sub-Millisecond `Clarabel` Speed & 4-Solver Parity (`Study 6`):** Solves `7`-asset windows in **`~0.15 ms`** median QP latency (`< 1 ms` up to `K = 40`, `W = 504`) with **`12.5` digits of primal agreement** against `CVXOPT` and `OSQP`.
+
+Regenerate or verify the deterministic benchmark suite (`docs/BENCHMARKS.md` and `Figures 1–5`):
 
 ```bash
 .venv/bin/python -m benchmarks.run_suite --mode full
@@ -208,18 +203,38 @@ Read the complete 6-study quantitative report, `[P10, P50, P90]` confidence inte
 - **Strict Typing & Zero Escapes:** PEP 561 `py.typed` package checked with `mypy --strict src tests examples benchmarks` (`0` `# type: ignore` directives across `src/`, `examples/`, and `benchmarks/`).
 - **Fail-Closed IEEE-754 Validation:** Rejects `NaN`, `±Inf`, dimension mismatches, non-positive scales, and boolean-as-numeric inputs at every public boundary.
 - **Property-Based Causal Invariance:** `Hypothesis` test suites verify strict prefix invariance ($\max |\Delta \hat{w}_m| = 0$ when future returns $t > e_m$ are arbitrarily perturbed), daily funded simplex conservation, and cross-solver optimality parity.
-- **Automated Documentation & SVG Synchronization:** `tests/test_synthetic_and_benchmark.py` and `benchmarks/run_suite.py --check` verify character-for-character table parity, deterministic pure-vector SVG exports, and `0 px` visual text overlaps across all figures.
-
-Run the full quality gate locally:
+- **Automated Documentation & SVG Synchronization:** `tests/test_synthetic_and_benchmark.py` and `benchmarks/run_suite.py --check` execute every `README.md` Python snippet, verify character-for-character table and reference parity, and audit deterministic pure-vector SVG exports for `0 px` text overlaps.
 
 ```bash
 .venv/bin/ruff format --check --no-cache .
 .venv/bin/ruff check --no-cache .
 .venv/bin/mypy --strict src tests examples benchmarks
-.venv/bin/pytest --cov=portfolio_inversion --cov-branch -v
+.venv/bin/pytest --cov=portfolio_inversion --cov-branch --cov-fail-under=100 -v
 .venv/bin/python examples/collinear_curve_benchmark.py
 .venv/bin/python -m benchmarks.run_suite --mode full --check
 ```
+
+---
+
+## References
+
+- Dimson, E. (1979). Risk measurement when shares are subject to infrequent trading. *Journal of Financial Economics*, 7(2), 197–226. https://doi.org/10.1016/0304-405X(79)90013-8
+- Fung, W., & Hsieh, D. A. (1997). Empirical characteristics of dynamic trading strategies: The case of hedge funds. *The Review of Financial Studies*, 10(2), 275–302. https://doi.org/10.1093/rfs/10.2.275
+- Getmansky, M., Lo, A. W., & Makarov, I. (2004). An econometric model of serial correlation and illiquidity in hedge fund returns. *Journal of Financial Economics*, 74(3), 529–609. https://doi.org/10.1016/j.jfineco.2004.04.001
+- Goulart, P. J., & Chen, Y. (2026). Clarabel: An interior-point solver for conic programs with quadratic objectives. *Mathematical Programming Computation*, 18(4), 1279–1361. https://doi.org/10.1007/s12532-026-00320-7
+- Huber, P. J. (1964). Robust estimation of a location parameter. *The Annals of Mathematical Statistics*, 35(1), 73–101. https://doi.org/10.1214/aoms/1177703732
+- Kish, L. (1965). *Survey Sampling*. John Wiley & Sons, New York. ISBN 0-471-48900-X.
+- Ledoit, O., & Wolf, M. (2004). A well-conditioned estimator for large-dimensional covariance matrices. *Journal of Multivariate Analysis*, 88(2), 365–411. https://doi.org/10.1016/S0047-259X(03)00096-4
+- Lobo, M. S., Vandenberghe, L., Boyd, S., & Lebret, H. (1998). Applications of second-order cone programming. *Linear Algebra and its Applications*, 284(1–3), 193–228. https://doi.org/10.1016/S0024-3795(98)10032-0
+- Lobosco, A., & DiBartolomeo, D. (1997). Approximating the confidence intervals for Sharpe style weights. *Financial Analysts Journal*, 53(4), 80–85. https://doi.org/10.2469/faj.v53.n4.2103
+- MacKinnon, J. G., & White, H. (1985). Some heteroskedasticity-consistent covariance matrix estimators with improved finite sample properties. *Journal of Econometrics*, 29(3), 305–325. https://doi.org/10.1016/0304-4076(85)90158-7
+- Mamaysky, H., Spiegel, M., & Zhang, H. (2008). Estimating the dynamics of mutual fund alphas and betas. *The Review of Financial Studies*, 21(1), 233–264. https://doi.org/10.1093/rfs/hhm049
+- Newey, W. K., & West, K. D. (1987). A simple, positive semi-definite, heteroskedasticity and autocorrelation consistent covariance matrix. *Econometrica*, 55(3), 703–708. https://doi.org/10.2307/1913610
+- Scholes, M., & Williams, J. (1977). Estimating betas from nonsynchronous data. *Journal of Financial Economics*, 5(3), 309–327. https://doi.org/10.1016/0304-405X(77)90041-1
+- Sharpe, W. F. (1992). Asset allocation: Management style and performance measurement. *The Journal of Portfolio Management*, 18(2), 7–19. https://doi.org/10.3905/jpm.1992.409394
+- Stellato, B., Banjac, G., Goulart, P., Bemporad, A., & Boyd, S. (2020). OSQP: An operator splitting solver for quadratic programs. *Mathematical Programming Computation*, 12(4), 637–672. https://doi.org/10.1007/s12532-020-00179-2
+- Swinkels, L., & Van der Sluis, P. J. (2006). Return-based style analysis with time-varying exposures. *The European Journal of Finance*, 12(6–7), 529–552. https://doi.org/10.1080/13518470500248508
+- ter Horst, J. R., Nijman, T. E., & de Roon, F. A. (2004). Evaluating style analysis. *Journal of Empirical Finance*, 11(1), 29–53. https://doi.org/10.1016/j.jempfin.2002.12.003
 
 ---
 
