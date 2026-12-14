@@ -26,6 +26,7 @@ from matplotlib.transforms import Bbox, BboxBase
 COLOR_WHITE: Final[str] = "#FFFFFF"
 COLOR_NAVY: Final[str] = "#0F172A"
 COLOR_SLATE_BLUE: Final[str] = "#3B6998"
+COLOR_INDIGO: Final[str] = "#4338CA"
 COLOR_TEAL: Final[str] = "#0D9488"
 COLOR_TEAL_DARK: Final[str] = "#115E59"
 COLOR_AMBER: Final[str] = "#D97706"

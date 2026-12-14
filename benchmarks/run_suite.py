@@ -42,10 +42,8 @@ from benchmarks.studies_socp_and_solvers import (
 )
 from examples.collinear_curve_benchmark import run_collinear_curve_benchmark
 from portfolio_inversion import (
-    DynamicAdaptationConfig,
     RollingResult,
     SyntheticFundDataset,
-    build_dynamic_step_adapter,
     invert_rolling,
 )
 
@@ -109,17 +107,6 @@ def _compute_representative_rollings(
         loss="l2",
         lam_turn=0.0,
     )
-    dynamic_cfg = DynamicAdaptationConfig(
-        window_days=_REP_WINDOW_DAYS,
-        halflife_days=_REP_HALFLIFE_DAYS,
-        block_days=_REP_DYNAMIC_BLOCK_DAYS,
-    )
-    dynamic_adapter = build_dynamic_step_adapter(
-        dataset.constraints,
-        period_starts=dataset.period_starts,
-        period_ends=dataset.period_ends,
-        config=dynamic_cfg,
-    )
     dynamic_rolling = invert_rolling(
         dataset.X_daily,
         dataset.y_daily,
@@ -130,11 +117,7 @@ def _compute_representative_rollings(
         window_days=_REP_WINDOW_DAYS,
         halflife_days=_REP_HALFLIFE_DAYS,
         warm_start_days=_REP_WARM_START_DAYS,
-        loss="huber",
-        penalty_metric="cov_blend",
         block_days=_REP_DYNAMIC_BLOCK_DAYS,
-        preserve_unblocked_kish=True,
-        step_adapter=dynamic_adapter,
     )
     return rbsa_rolling, dynamic_rolling
 

@@ -877,7 +877,7 @@ L 713.845841 119.190609
    </g>
   </g>
   <g id="text_48">
-   <text style="font-weight: 700; font-size: 12px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: middle; fill: #0f172a" x="511.2" y="31.690125" transform="rotate(-0 511.2 31.690125)">Monte Carlo Multi-Seed Ablation (50 Seeds) &amp; Yield-Curve Collinearity Sweep</text>
+   <text style="font-weight: 700; font-size: 12px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: middle; fill: #0f172a" x="511.2" y="31.690125" transform="rotate(-0 511.2 31.690125)">Figure 4 — Monte Carlo Multi-Seed Ablation (50 Seeds) &amp; Yield-Curve Collinearity Sweep</text>
   </g>
  </g>
  <defs>

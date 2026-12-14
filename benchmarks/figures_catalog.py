@@ -27,6 +27,7 @@ from benchmarks.plotting_style_and_qa import (
     COLOR_BADGE_FILL,
     COLOR_CRIMSON,
     COLOR_GRID_SLATE,
+    COLOR_INDIGO,
     COLOR_MUTED_SLATE,
     COLOR_NAVY,
     COLOR_SLATE_BLUE,
@@ -63,7 +64,7 @@ DETERMINISTIC_SVG_FILENAMES: Final[tuple[str, ...]] = (
 
 _PCT_SCALE: Final[float] = 100.0
 _SUPTITLE_FONT_SIZE: Final[float] = 12.0
-_SUPTITLE_Y_TALL: Final[float] = 0.968
+_SUPTITLE_Y_TALL: Final[float] = 0.972
 _SUPTITLE_Y_WIDE: Final[float] = 0.945
 _PANEL_TITLE_SIZE: Final[float] = 10.0
 _PANEL_TITLE_PAD: Final[float] = 8.0
@@ -83,13 +84,13 @@ _MARKER_SIZE_CRASH: Final[float] = 7.0
 _FIG1_SIZE: Final[tuple[float, float]] = (12.4, 8.8)
 _FIG1_LEFT: Final[float] = 0.072
 _FIG1_RIGHT: Final[float] = 0.978
-_FIG1_TOP: Final[float] = 0.840
+_FIG1_TOP: Final[float] = 0.818
 _FIG1_BOTTOM: Final[float] = 0.068
 _FIG1_OUTER_HSPACE: Final[float] = 0.32
 _FIG1_INNER_HSPACE: Final[float] = 0.14
 _FIG1_HEIGHT_RATIOS: Final[tuple[float, float]] = (3.2, 0.95)
-_FIG1_LEGEND_Y: Final[float] = 0.928
-_FIG1_LEGEND_NCOL: Final[int] = 8
+_FIG1_LEGEND_Y: Final[float] = 0.936
+_FIG1_LEGEND_NCOL: Final[int] = 4
 _FIG1_STACK_ALPHA: Final[float] = 0.88
 _FIG1_FX_FILL_ALPHA: Final[float] = 0.15
 _FIG1_FUNDED_COUNT: Final[int] = 6
@@ -105,12 +106,12 @@ _FIG1_PILL_ALPHA: Final[float] = 0.90
 _FIG1_PILL_PAD: Final[float] = 0.25
 
 _FUNDED_DISPLAY_LABELS: Final[tuple[str, ...]] = (
-    "Short Rate",
-    "Govt Mid",
-    "Govt Long",
-    "Linker Long",
-    "Corp Credit",
-    "Global Equity",
+    "Cash / T-Bills",
+    "Mid Gov. Bonds (3-5y)",
+    "Long Gov. Bonds (7-15y)",
+    "Inflation-Linked Bonds",
+    "Corporate Credit",
+    "Global Equities",
 )
 _FUNDED_STACK_COLORS: Final[tuple[str, ...]] = (
     "#CBD5E1",
@@ -122,15 +123,15 @@ _FUNDED_STACK_COLORS: Final[tuple[str, ...]] = (
 )
 
 # Figure 2 layout and styling constants
-_FIG2_SIZE: Final[tuple[float, float]] = (16.2, 5.55)
+_FIG2_SIZE: Final[tuple[float, float]] = (16.6, 5.85)
 _FIG2_WIDTH_RATIOS: Final[tuple[float, ...]] = (1.0, 0.050, 0.16, 1.0, 1.0, 0.050)
 _FIG2_WSPACE: Final[float] = 0.16
-_FIG2_LEFT: Final[float] = 0.062
-_FIG2_RIGHT: Final[float] = 0.932
+_FIG2_LEFT: Final[float] = 0.074
+_FIG2_RIGHT: Final[float] = 0.934
 _FIG2_TOP: Final[float] = 0.785
-_FIG2_BOTTOM: Final[float] = 0.17
+_FIG2_BOTTOM: Final[float] = 0.205
 _FIG2_TITLE_PAD: Final[float] = 10.0
-_FIG2_XLABEL_ROTATION: Final[float] = 32.0
+_FIG2_XLABEL_ROTATION: Final[float] = 58.0
 _FIG2_CONTRAST_THRESHOLD: Final[float] = 0.58
 _FIG2_CELL_BORDER_WIDTH: Final[float] = 0.9
 _FIG2_CURVE_BOX_START: Final[float] = 1.0
@@ -151,13 +152,13 @@ _FIG2_COL_CBAR_BC: Final[int] = 5
 _FIG2_CURVE_SLICE_START: Final[int] = 1
 _FIG2_CURVE_SLICE_STOP: Final[int] = 5
 _SHORT_ASSET_LABELS: Final[tuple[str, ...]] = (
-    "Short",
-    "GovMid",
-    "GovLong",
-    "Linker",
-    "Credit",
-    "Equity",
-    "FX Fwd",
+    "Cash / Bills",
+    "Mid Gov.",
+    "Long Gov.",
+    "Infl.-Linked",
+    "Corp. Credit",
+    "Global Eq.",
+    "FX Forward",
 )
 
 # Figure 3 layout and styling constants
@@ -319,8 +320,8 @@ def _draw_fig1_comparison_block(
     est_fx_pct = est_weights[:, _FIG1_OVERLAY_COL] * _PCT_SCALE
     ax_fx.axhline(0.0, color=COLOR_SPINE_SLATE, linewidth=_LINE_WIDTH_BOUNDARY)
     ax_fx.axvline(regime_shift_x, color=COLOR_NAVY, linestyle=":", linewidth=_LINE_WIDTH_MARKER_RULE)
-    ax_fx.fill_between(periods_x, 0.0, est_fx_pct, color=accent_color, alpha=_FIG1_FX_FILL_ALPHA)
-    ax_fx.plot(periods_x, est_fx_pct, color=accent_color, linewidth=_LINE_WIDTH_SECONDARY)
+    ax_fx.fill_between(periods_x, 0.0, est_fx_pct, color=COLOR_INDIGO, alpha=_FIG1_FX_FILL_ALPHA)
+    ax_fx.plot(periods_x, est_fx_pct, color=COLOR_INDIGO, linewidth=_LINE_WIDTH_SECONDARY)
     ax_fx.plot(periods_x, true_fx_pct, color=COLOR_NAVY, linestyle="--", linewidth=_LINE_WIDTH_BOUNDARY)
 
     ax_fx.set_xlim(x_min, x_max)
@@ -421,10 +422,10 @@ def build_fig1_portfolio_share_vs_naive(bundle: FullBenchmarkBundle) -> Figure:
         Line2D(
             [0.0],
             [0.0],
-            color=COLOR_TEAL_DARK,
+            color=COLOR_INDIGO,
             linestyle="-",
             linewidth=_LINE_WIDTH_SECONDARY,
-            label="Est. FX (Solid)",
+            label="FX Forward Overlay (Solid)",
         )
     )
     fig.legend(
@@ -438,7 +439,7 @@ def build_fig1_portfolio_share_vs_naive(bundle: FullBenchmarkBundle) -> Figure:
         fontsize=_ANNOTATION_FONT_SIZE,
     )
     fig.suptitle(
-        "Collinear Yield-Curve & FX Forward Overlay Recovery: Classical RBSA vs. Dynamic Convex Inversion",
+        "Figure 1 — Collinear Yield-Curve & FX Forward Overlay Recovery: Classical RBSA vs. Dynamic Convex Inversion",
         y=_SUPTITLE_Y_TALL,
         fontsize=_SUPTITLE_FONT_SIZE,
         fontweight="bold",
@@ -620,7 +621,7 @@ def build_fig2_collinearity_and_error_correlations(bundle: FullBenchmarkBundle) 
     )
 
     fig.suptitle(
-        "Collinear Yield-Curve Diagnostics: Factor Return Correlations vs. Signed RMS Weight-Error Coupling (pp)",
+        "Figure 2 — Collinear Yield-Curve Diagnostics: Factor Return Correlations vs. Signed RMS Weight-Error Coupling (pp)",
         y=_SUPTITLE_Y_WIDE,
         fontsize=_SUPTITLE_FONT_SIZE,
         fontweight="bold",
@@ -827,7 +828,7 @@ def build_fig3_microstructure_crisis_and_solvers(bundle: FullBenchmarkBundle) ->
     _plot_fig3_panel_c_solvers(ax_c, bundle)
 
     fig.suptitle(
-        "Microstructure T+1 Attenuation, 2.5x Volatility Crisis Resilience, and 4-Solver Optimality Parity",
+        "Figure 3 — Microstructure T+1 Attenuation, 2.5x Volatility Crisis Resilience, and 4-Solver Optimality Parity",
         y=_SUPTITLE_Y_WIDE,
         fontsize=_SUPTITLE_FONT_SIZE,
         fontweight="bold",
@@ -970,7 +971,7 @@ def build_fig4_multiseed_ablation_and_kappa_sweep(bundle: FullBenchmarkBundle) -
     _plot_fig4_panel_b_kappa_sweep(ax_b, bundle)
 
     fig.suptitle(
-        f"Monte Carlo Multi-Seed Ablation ({bundle.ablation_study.n_seeds} Seeds) & Yield-Curve Collinearity Sweep",
+        f"Figure 4 — Monte Carlo Multi-Seed Ablation ({bundle.ablation_study.n_seeds} Seeds) & Yield-Curve Collinearity Sweep",
         y=_SUPTITLE_Y_WIDE,
         fontsize=_SUPTITLE_FONT_SIZE,
         fontweight="bold",
@@ -1141,7 +1142,7 @@ def build_fig5_lm_hac_breaks_and_scaling(bundle: FullBenchmarkBundle) -> Figure:
     _plot_fig5_panel_b_scaling(ax_b, bundle)
 
     fig.suptitle(
-        "Heavy-Tailed Structural-Break Control (LM-HAC vs. Chi-Square) & Clarabel Solve Latency Scaling",
+        "Figure 5 — Heavy-Tailed Structural-Break Control (LM-HAC vs. Chi-Square) & Clarabel Solve Latency Scaling",
         y=_SUPTITLE_Y_WIDE,
         fontsize=_SUPTITLE_FONT_SIZE,
         fontweight="bold",

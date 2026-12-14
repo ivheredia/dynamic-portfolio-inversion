@@ -35,6 +35,81 @@ _PCT_SCALE: Final[float] = 100.0
 _MAX_DIFF_REPORT_LINES: Final[int] = 8
 _MASK_TOKEN: Final[str] = "<CLOCK_MS>"
 
+VERIFIED_BENCHMARK_REFERENCES: Final[tuple[str, ...]] = (
+    (
+        "Dimson, E. (1979). Risk measurement when shares are subject to infrequent trading. "
+        "*Journal of Financial Economics*, 7(2), 197–226. https://doi.org/10.1016/0304-405X(79)90013-8"
+    ),
+    (
+        "Fung, W., & Hsieh, D. A. (1997). Empirical characteristics of dynamic trading strategies: "
+        "The case of hedge funds. *The Review of Financial Studies*, 10(2), 275–302. "
+        "https://doi.org/10.1093/rfs/10.2.275"
+    ),
+    (
+        "Getmansky, M., Lo, A. W., & Makarov, I. (2004). An econometric model of serial correlation and "
+        "illiquidity in hedge fund returns. *Journal of Financial Economics*, 74(3), 529–609. "
+        "https://doi.org/10.1016/j.jfineco.2004.04.001"
+    ),
+    (
+        "Goulart, P. J., & Chen, Y. (2026). Clarabel: An interior-point solver for conic programs with "
+        "quadratic objectives. *Mathematical Programming Computation*, 18(4), 1279–1361. "
+        "https://doi.org/10.1007/s12532-026-00320-7"
+    ),
+    (
+        "Huber, P. J. (1964). Robust estimation of a location parameter. "
+        "*The Annals of Mathematical Statistics*, 35(1), 73–101. https://doi.org/10.1214/aoms/1177703732"
+    ),
+    "Kish, L. (1965). *Survey Sampling*. John Wiley & Sons, New York. ISBN 0-471-48900-X.",
+    (
+        "Ledoit, O., & Wolf, M. (2004). A well-conditioned estimator for large-dimensional covariance matrices. "
+        "*Journal of Multivariate Analysis*, 88(2), 365–411. https://doi.org/10.1016/S0047-259X(03)00096-4"
+    ),
+    (
+        "Lobo, M. S., Vandenberghe, L., Boyd, S., & Lebret, H. (1998). Applications of second-order cone "
+        "programming. *Linear Algebra and its Applications*, 284(1–3), 193–228. "
+        "https://doi.org/10.1016/S0024-3795(98)10032-0"
+    ),
+    (
+        "Lobosco, A., & DiBartolomeo, D. (1997). Approximating the confidence intervals for Sharpe style weights. "
+        "*Financial Analysts Journal*, 53(4), 80–85. https://doi.org/10.2469/faj.v53.n4.2103"
+    ),
+    (
+        "MacKinnon, J. G., & White, H. (1985). Some heteroskedasticity-consistent covariance matrix estimators "
+        "with improved finite sample properties. *Journal of Econometrics*, 29(3), 305–325. "
+        "https://doi.org/10.1016/0304-4076(85)90158-7"
+    ),
+    (
+        "Mamaysky, H., Spiegel, M., & Zhang, H. (2008). Estimating the dynamics of mutual fund alphas and betas. "
+        "*The Review of Financial Studies*, 21(1), 233–264. https://doi.org/10.1093/rfs/hhm049"
+    ),
+    (
+        "Newey, W. K., & West, K. D. (1987). A simple, positive semi-definite, heteroskedasticity and "
+        "autocorrelation consistent covariance matrix. *Econometrica*, 55(3), 703–708. "
+        "https://doi.org/10.2307/1913610"
+    ),
+    (
+        "Scholes, M., & Williams, J. (1977). Estimating betas from nonsynchronous data. "
+        "*Journal of Financial Economics*, 5(3), 309–327. https://doi.org/10.1016/0304-405X(77)90041-1"
+    ),
+    (
+        "Sharpe, W. F. (1992). Asset allocation: Management style and performance measurement. "
+        "*The Journal of Portfolio Management*, 18(2), 7–19. https://doi.org/10.3905/jpm.1992.409394"
+    ),
+    (
+        "Stellato, B., Banjac, G., Goulart, P., Bemporad, A., & Boyd, S. (2020). OSQP: An operator splitting "
+        "solver for quadratic programs. *Mathematical Programming Computation*, 12(4), 637–672. "
+        "https://doi.org/10.1007/s12532-020-00179-2"
+    ),
+    (
+        "Swinkels, L., & Van der Sluis, P. J. (2006). Return-based style analysis with time-varying exposures. "
+        "*The European Journal of Finance*, 12(6–7), 529–552. https://doi.org/10.1080/13518470500248508"
+    ),
+    (
+        "ter Horst, J. R., Nijman, T. E., & de Roon, F. A. (2004). Evaluating style analysis. "
+        "*Journal of Empirical Finance*, 11(1), 29–53. https://doi.org/10.1016/j.jempfin.2002.12.003"
+    ),
+)
+
 _PARITY_ROW_RE: Final[re.Pattern[str]] = re.compile(
     r"^(?P<pre>\| (?:QP|SOCP) \| (?:Clarabel|OSQP|CVXOPT|SciPy) \| )"
     r"(?P<med>[^|]+)"
@@ -100,15 +175,15 @@ def _format_study1_section(study: AblationStudyResult, rep_dataset: SyntheticFun
             f"`{n_eval_periods}` out-of-sample evaluation periods after `{cfg.warmup_periods}` warm-up periods, "
             f"`{stale_pct}%` `T+1` stale pricing, {shock_desc} shocks, "
             f"`{jump_bps} bps` jump outliers, and `{study.mean_true_turnover_pp:.2f} pp` mean true L1 turnover). "
-            "Specifications 6 to 9 auto-calibrate `(lam_turn, penalty_blend_eta)` online from past `(X, y)` "
-            "alone via walk-forward Huber OOS cross-validation (`build_dynamic_step_adapter`), with `LM-HAC` "
+            "Specifications 6 to 9 auto-calibrate $(\\lambda_m, \\eta_m)$ online from past $(X, y)$ "
+            "alone via walk-forward Huber OOS cross-validation, with `LM-HAC` "
             "structural-break turnover relaxation on Specifications 7 to 9. "
             f"Specification 9 injects a strictly causal {DURATION_REPORT_LAG_PERIODS}-period-lagged coupon-sleeve "
             "modified duration report "
             rf"($\tilde{{D}}_m^{{\text{{bond}}}} = (d_{{\text{{true}},\mathcal{{C}}}}^\top w_{{m-{DURATION_REPORT_LAG_PERIODS},\mathcal{{C}}}}^\ast) / (\mathbf{{1}}_{{\mathcal{{C}}}}^\top w_{{m-{DURATION_REPORT_LAG_PERIODS},\mathcal{{C}}}}^\ast) + \varepsilon_m$, "
             rf"$\sigma_{{\varepsilon,\text{{dur}}}} = {DURATION_OBS_NOISE_YEARS:.2f}$ yr) "
-            "evaluated against mismatched benchmark proxy durations (`d_proxy != d_true`) with zero access to "
-            "individual asset weights."
+            "evaluated against mismatched benchmark proxy durations ($d_{\\text{proxy}} \\ne d_{\\text{true}}$) "
+            "with zero access to individual asset weights."
         ),
         "",
         (
@@ -131,6 +206,11 @@ def _format_study1_section(study: AblationStudyResult, rep_dataset: SyntheticFun
         [
             "",
             f"![Multi-Seed Monte Carlo Ablation Ladder and Yield-Curve Collinearity Sweep]({FIG4_REL_PATH})",
+            "",
+            (
+                f"*Figure 4. {study.n_seeds}-seed Monte Carlo ablation ladder with [P10, P90] error ranges "
+                "(Panel A) and yield-curve collinearity condition-number sweep (Panel B).*"
+            ),
             "",
             (
                 f"**Takeaway:** Across `{study.n_seeds}` seeds, `{best.method}` reduces mean weight MAE by "
@@ -181,7 +261,7 @@ def _format_study2_section(study: CollinearityStudyResult, rep_dataset: Syntheti
     lines.extend(
         [
             "",
-            "### Table 2B: Cash-Only Fund Zero-Overlay Linear Box Clamp (`w_true_overlay == 0`)",
+            "### Table 2B: Cash-Only Fund Zero-Overlay Linear Box Clamp ($w_{\\text{FX}}^\\ast = 0$)",
             "",
             (
                 f"| Method | Open Box [-{overlay_pct}%, +{overlay_pct}%] FX MAE (pp) | Clamped [0%, 0%] FX MAE (pp) "
@@ -265,7 +345,7 @@ def _format_study3_section(study: MicrostructureStudyResult) -> str:
                 f"artificially doubles naive row-wise Kish $W_{{\\text{{eff}}}}$ from `{kish.preserved_unblocked_kish:.2f}` "
                 f"to `{kish.naive_stacked_kish:.2f}` (`{kish.kish_inflation_ratio:.2f}x`), diluting Gaussian duration-prior "
                 f"precision in half (`{kish.naive_stacked_prior_precision_ratio:.2f}x`). Anchoring "
-                "`effective_sample_size` to the unique 1-day observation count restores intended Bayesian precision."
+                "$W_{\\text{eff},m}$ to the unique 1-day observation count restores intended Bayesian precision."
             ),
         ]
     )
@@ -282,8 +362,8 @@ def _format_study4_section(study: BreakPowerStudyResult) -> str:
             f"under Student-`t(nu={study.student_df:.0f})` factor/residual shocks, volatility clustering, `T+1` "
             f"negative first-order serial correlation (`mean ACF(1) = {study.mean_null_acf1:.3f}`), and isolated "
             f"`{spike_bps} bps` NAV spikes (`mean excess kurtosis = {study.mean_null_excess_kurtosis:.2f}`). Under $H_1$, "
-            f"the portfolio executes an abrupt `+{study.tactical_shift_pp:.1f} pp` reallocation from `govt_long` "
-            "into `global_equity`."
+            f"the portfolio executes an abrupt `+{study.tactical_shift_pp:.1f} pp` reallocation from "
+            "Long Gov. Bonds (7-15y) into Global Equities."
         ),
         "",
         (
@@ -304,6 +384,12 @@ def _format_study4_section(study: BreakPowerStudyResult) -> str:
         [
             "",
             f"![LM-HAC Structural-Break Control and Clarabel Latency Scaling]({FIG5_REL_PATH})",
+            "",
+            (
+                "*Figure 5. Type-I false-alarm control and detection power of HC2/Winsorized LM-HAC vs. "
+                "homoskedastic chi-square under fat tails (Panel A), and Clarabel interior-point solve latency "
+                "scaling across K x W (Panel B).*"
+            ),
         ]
     )
     return "\n".join(lines)
@@ -325,13 +411,13 @@ def _format_study5_section(study: SocpCrisisStudyResult) -> str:
         "",
         (
             f"Simulates `{study.n_eval_periods}` sequential out-of-sample periods (`seed={study.seed}`) under an "
-            f"institutional invested mandate (`w_short_rate <= {cash_cap_pct:.0f}%`, requiring at least "
+            f"institutional invested mandate (`Cash / T-Bills <= {cash_cap_pct:.0f}%`, requiring at least "
             f"`{100.0 - cash_cap_pct:.0f}%` allocation to risky assets) with ex-ante daily volatility budget "
-            f"`sigma_cap = {study.sigma_cap_bps:.2f} bps` (`w_center=None`, zero oracle centering). During "
-            f"evaluation periods `P{study.crisis_start_eval_period}..P{study.crisis_end_eval_period}`, exogenous "
-            f"market volatility surges `{study.crisis_vol_multiplier:.1f}x` (`peak true portfolio vol = "
-            f"{peak_true:.1f} bps`), driving every feasible simplex-and-box portfolio above `sigma_cap`."
-        ),
+            f"$\\sigma_{{\\text{{cap}}}} = {study.sigma_cap_bps:.2f}$ bps (origin-centered, zero oracle centering). "
+            f"During evaluation periods `P{study.crisis_start_eval_period}..P{study.crisis_end_eval_period}`, "
+            f"exogenous market volatility surges `{study.crisis_vol_multiplier:.1f}x` (`peak true portfolio vol = "
+            f"{peak_true:.1f} bps`), driving every feasible simplex-and-box portfolio above $\\sigma_{{\\text{{cap}}}}$. "
+        ).rstrip(),
         "",
         (
             "| Cone Specification | Infeasible Crashes | Peak Realized Vol (bps) | Calm-Regime Max Slack (%) "
@@ -420,13 +506,13 @@ def _format_negative_controls_section(bundle: FullBenchmarkBundle) -> str:
             ),
             "",
             (
-                f"1. **Cold-Start Turnover Penalization (`warm_start_days=0`, `lam_turn=1.0`):** Penalizing turnover "
-                "from an uninitialized first window anchors early estimates to noisy single-period weights, "
+                "1. **Cold-Start Turnover Penalization ($W_{\\text{warm}} = 0$, $\\lambda_m = 1.0$):** Penalizing "
+                "turnover from an uninitialized first window anchors early estimates to noisy single-period weights, "
                 f"worsening mean MAE to `{neg_cold.mean_mae_pp:.2f} pp` (`P90 = {neg_cold.p90_mae_pp:.2f} pp`) "
                 f"versus `{covblend_qp.mean_mae_pp:.2f} pp` with a causal `252`-day pre-evaluation warm-start."
             ),
             (
-                f"2. **Pure Return-Space Turnover Penalty (`CovPure`, `eta=0.0`):** Using an unblended covariance "
+                "2. **Pure Return-Space Turnover Penalty (`CovPure`, $\\eta_m = 0$):** Using an unblended covariance "
                 "metric $M_m \\propto H_m$ leaves zero-return swaps inside the collinear yield-curve subspace "
                 f"virtually unpenalized, more than doubling turnover (`{neg_covpure.mean_turnover_pp:.2f} pp` vs "
                 f"`{covblend_qp.mean_turnover_pp:.2f} pp`) and degrading 4-node curve MAE to "
@@ -442,8 +528,8 @@ def _format_negative_controls_section(bundle: FullBenchmarkBundle) -> str:
                 f"(`turnover = {stale_hi.huber_2d_turnover_pp:.2f} pp`) for `2d Huber + CovBlend`."
             ),
             (
-                f"4. **Hard `SOCP` Risk Cones (`xi = 0`) in Volatility Shocks & Homoskedastic Chi-Square Break "
-                f"Scores Under Fat Tails:** Under an invested cash cap (`w_short_rate <= "
+                f"4. **Hard `SOCP` Risk Cones ($\\xi_c = 0$) in Volatility Shocks & Homoskedastic Chi-Square Break "
+                f"Scores Under Fat Tails:** Under an invested cash cap (`Cash / T-Bills <= "
                 f"{crisis.short_rate_cap * _PCT_SCALE:.0f}%`), a `2.5x` volatility surge renders hard `SOCP` cones "
                 f"`PrimalInfeasible` in **`{crisis.hard_infeasible_count}` periods**, whereas exact `L1 + L2` "
                 f"soft-slack relaxation incurs **`{crisis.soft_infeasible_count}` crashes** while remaining inactive "
@@ -455,6 +541,13 @@ def _format_negative_controls_section(bundle: FullBenchmarkBundle) -> str:
             ),
         ]
     )
+
+
+def _format_references_section() -> str:
+    lines = ["## References", ""]
+    for citation in VERIFIED_BENCHMARK_REFERENCES:
+        lines.append(f"- {citation}")
+    return "\n".join(lines)
 
 
 def format_benchmarks_markdown(bundle: FullBenchmarkBundle) -> str:
@@ -506,17 +599,17 @@ def format_benchmarks_markdown(bundle: FullBenchmarkBundle) -> str:
         "### Calibration Boundary (Zero Oracle Access)",
         "",
         (
-            "- **Causally Auto-Calibrated Online Parameters (Zero Oracle Access to `w_true`):** Turnover "
-            "regularization `lam_turn`, `CovBlend` shrinkage `penalty_blend_eta`, rolling Auto-MAD Huber threshold "
-            "`delta_m`, rolling normal-consistent Bayesian residual scale `sig_eps_m`, and `LM-HAC` structural-break "
-            "relaxation are calibrated online at each evaluation period strictly from past observable returns "
-            "`(X, y)` alone."
+            "- **Causally Auto-Calibrated Online Parameters (Zero Oracle Access to $w_m^\\ast$):** Turnover "
+            "regularization $\\lambda_m$, `CovBlend` shrinkage weight $\\eta_m$, rolling Auto-MAD Huber threshold "
+            "$\\delta_m$, rolling normal-consistent Bayesian residual scale $\\hat{\\sigma}_{\\varepsilon,m}$, and "
+            "`LM-HAC` structural-break relaxation are calibrated online at each evaluation period $m$ strictly from "
+            "past observable returns $(X, y)$ alone."
         ),
         (
-            "- **Fixed Structural Institutional Meta-Parameters:** Rolling horizon `window_days=126`, exponential "
-            "decay `halflife_days=35.0`, multiday compounding length `block_days=2`, candidate `OOS-CV` search "
-            "grids, and nominal break-test level `alpha` remain fixed by institutional design across all seeds and "
-            "regimes."
+            "- **Fixed Structural Institutional Meta-Parameters:** Rolling horizon $W = 126$ trading days, exponential "
+            "decay half-life $h = 35$ trading days, multiday compounding block length $k = 2$ days, candidate `OOS-CV` "
+            "search grids, and nominal break-test significance level $\\alpha$ remain fixed by institutional design "
+            "across all seeds and regimes."
         ),
         "",
         f"### Representative Single-Fund Panel (`seed={bundle.base_seed}`, `kappa = {bundle.representative_dataset.condition_number:,.0f}`)",
@@ -549,6 +642,8 @@ def format_benchmarks_markdown(bundle: FullBenchmarkBundle) -> str:
         _format_study6_section(bundle.solver_study),
         "",
         _format_negative_controls_section(bundle),
+        "",
+        _format_references_section(),
         "",
     ]
     return "\n".join(sections)

@@ -11,15 +11,20 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 from matplotlib.figure import Figure
+from matplotlib.lines import Line2D
 
 import benchmarks
-from benchmarks.figures_catalog import FIGURE_FILENAMES
+from benchmarks.figures_catalog import FIGURE_FILENAMES, build_fig1_portfolio_share_vs_naive
 from benchmarks.markdown_report import (
+    VERIFIED_BENCHMARK_REFERENCES,
     FullBenchmarkBundle,
     check_benchmarks_markdown_sync,
     format_benchmarks_markdown,
 )
 from benchmarks.plotting_style_and_qa import (
+    COLOR_CRIMSON,
+    COLOR_INDIGO,
+    COLOR_TEAL_DARK,
     apply_institutional_rcparams,
     assert_zero_visual_overlaps,
     export_deterministic_svg,
@@ -599,10 +604,54 @@ def test_run_suite_quick_end_to_end_and_check_sync(tmp_path: Path) -> None:
     assert md_path.is_file()
     md_text = md_path.read_text(encoding="utf-8")
     assert "### Calibration Boundary (Zero Oracle Access)" in md_text
+    assert "Zero Oracle Access to $w_m^\\ast$" in md_text
+    for sym in ("$\\lambda_m$", "$\\eta_m$", "$\\delta_m$", "$\\hat{\\sigma}_{\\varepsilon,m}$", "$W = 126$"):
+        assert sym in md_text
+    assert "Cash / T-Bills <= 20%" in md_text
+    assert "from Long Gov. Bonds (7-15y) into Global Equities" in md_text
+    assert "($w_{\\text{FX}}^\\ast = 0$)" in md_text
+    for raw_ident in ("w_short_rate", "w_true_overlay", "govt_long", "global_equity"):
+        assert raw_ident not in md_text
     assert "assets/fig4_multiseed_ablation_and_kappa_sweep.svg" in md_text
+    assert (
+        "*Figure 4. 4-seed Monte Carlo ablation ladder with [P10, P90] error ranges "
+        "(Panel A) and yield-curve collinearity condition-number sweep (Panel B).*"
+    ) in md_text
     assert "assets/fig5_lm_hac_breaks_and_scaling.svg" in md_text
+    assert (
+        "*Figure 5. Type-I false-alarm control and detection power of HC2/Winsorized LM-HAC vs. "
+        "homoskedastic chi-square under fat tails (Panel A), and Clarabel interior-point solve latency "
+        "scaling across K x W (Panel B).*"
+    ) in md_text
     assert "Falsified Heuristics & Negative Controls" in md_text
+    assert "## References" in md_text
+    assert len(VERIFIED_BENCHMARK_REFERENCES) == 17
+    for citation in VERIFIED_BENCHMARK_REFERENCES:
+        assert f"- {citation}" in md_text
 
+    expected_svg_titles = {
+        "fig1_portfolio_share_vs_naive.svg": (
+            "Figure 1 — Collinear Yield-Curve &amp; FX Forward Overlay Recovery: "
+            "Classical RBSA vs. Dynamic Convex Inversion"
+        ),
+        "fig2_collinearity_and_error_correlations.svg": (
+            "Figure 2 — Collinear Yield-Curve Diagnostics: Factor Return Correlations vs. "
+            "Signed RMS Weight-Error Coupling (pp)"
+        ),
+        "fig3_microstructure_crisis_and_solvers.svg": (
+            "Figure 3 — Microstructure T+1 Attenuation, 2.5x Volatility Crisis Resilience, "
+            "and 4-Solver Optimality Parity"
+        ),
+        "fig4_multiseed_ablation_and_kappa_sweep.svg": (
+            "Figure 4 — Monte Carlo Multi-Seed Ablation (4 Seeds) &amp; Yield-Curve Collinearity Sweep"
+        ),
+        "fig5_lm_hac_breaks_and_scaling.svg": (
+            "Figure 5 — Heavy-Tailed Structural-Break Control (LM-HAC vs. Chi-Square) "
+            "&amp; Clarabel Solve Latency Scaling"
+        ),
+    }
+
+    assert COLOR_INDIGO == "#4338CA"
     for svg_name in expected_svgs:
         svg_path = tmp_path / "assets" / svg_name
         assert svg_path.is_file(), f"Missing SVG figure: {svg_path}"
@@ -611,9 +660,34 @@ def test_run_suite_quick_end_to_end_and_check_sync(tmp_path: Path) -> None:
         assert "dc:date" not in svg_txt
         assert "image/png;base64" not in svg_txt
         assert "$" not in svg_txt
+        assert expected_svg_titles[svg_name] in svg_txt
+        if svg_name == "fig1_portfolio_share_vs_naive.svg":
+            assert svg_txt.lower().count(COLOR_INDIGO.lower()) >= 5
+            assert svg_txt.lower().count(COLOR_CRIMSON.lower()) == 1
+            assert svg_txt.lower().count(COLOR_TEAL_DARK.lower()) == 1
+            for label in (
+                "Cash / T-Bills",
+                "Mid Gov. Bonds (3-5y)",
+                "Long Gov. Bonds (7-15y)",
+                "Inflation-Linked Bonds",
+                "Corporate Credit",
+                "Global Equities",
+                "FX Forward Overlay (Solid)",
+            ):
+                assert label in svg_txt
         if svg_name == "fig2_collinearity_and_error_correlations.svg":
             assert "Signed RMS Error Coupling (pp)" in svg_txt
             assert "Error Coupling" in svg_txt
+            for short_lbl in (
+                "Cash / Bills",
+                "Mid Gov.",
+                "Long Gov.",
+                "Infl.-Linked",
+                "Corp. Credit",
+                "Global Eq.",
+                "FX Forward",
+            ):
+                assert short_lbl in svg_txt
         png_path = preview_dir / svg_name.replace(".svg", ".png")
         assert png_path.is_file(), f"Missing PNG preview: {png_path}"
 
@@ -624,6 +698,21 @@ def test_run_suite_quick_end_to_end_and_check_sync(tmp_path: Path) -> None:
     assert isinstance(fresh_bundle, FullBenchmarkBundle)
     assert check_benchmarks_markdown_sync(md_text, fresh_bundle) == []
     assert check_benchmarks_markdown_sync(format_benchmarks_markdown(fresh_bundle), fresh_bundle) == []
+
+    # Verify Figure 1 FX overlay color consistency (Panel A, Panel B, and Legend)
+    fig1 = build_fig1_portfolio_share_vs_naive(fresh_bundle)
+    try:
+        _, ax_top_fx, _, ax_bot_fx = fig1.axes
+        assert ax_top_fx.lines[2].get_color() == COLOR_INDIGO
+        assert ax_bot_fx.lines[2].get_color() == COLOR_INDIGO
+        fig1_leg = fig1.legends[0]
+        leg_by_label = {t.get_text(): h for t, h in zip(fig1_leg.get_texts(), fig1_leg.legend_handles, strict=True)}
+        assert "FX Forward Overlay (Solid)" in leg_by_label
+        fx_handle = leg_by_label["FX Forward Overlay (Solid)"]
+        assert isinstance(fx_handle, Line2D)
+        assert fx_handle.get_color() == COLOR_INDIGO
+    finally:
+        plt.close(fig1)
 
     # Mutating a Clarabel QP latency cell to another positive finite value must still pass sync check
     clarabel_qp_line_re = re.compile(r"(\| QP \| Clarabel \| )\d+\.\d+( \| )\d+\.\d+( \|)")
@@ -647,6 +736,7 @@ def test_run_suite_quick_end_to_end_and_check_sync(tmp_path: Path) -> None:
     assert rc_tampered == 1
 
     for exported in (
+        "COLOR_INDIGO",
         "FullBenchmarkBundle",
         "assert_zero_visual_overlaps",
         "check_benchmarks_markdown_sync",

@@ -13,6 +13,7 @@ from benchmarks.markdown_report import (
     format_benchmarks_markdown,
 )
 from benchmarks.plotting_style_and_qa import (
+    COLOR_INDIGO,
     apply_institutional_rcparams,
     assert_zero_visual_overlaps,
     export_deterministic_svg,
@@ -67,6 +68,7 @@ __all__ = [
     "BREAK_ALPHA_LEVELS",
     "BREAK_TACTICAL_SHIFT_PP",
     "BREAK_WINDOW_DAYS",
+    "COLOR_INDIGO",
     "CRISIS_END_EVAL_PERIOD",
     "CRISIS_SHORT_RATE_CAP",
     "CRISIS_START_EVAL_PERIOD",
