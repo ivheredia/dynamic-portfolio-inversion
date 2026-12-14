@@ -684,32 +684,32 @@ z
    </g>
    <g id="patch_13">
     <path d="M 753.364076 79.2 
-L 796.819543 79.2 
-L 796.819543 111.109091 
+L 788.685801 79.2 
+L 788.685801 111.109091 
 L 753.364076 111.109091 
 z
 " clip-path="url(#p919deebb80)" style="fill: #0d9488"/>
    </g>
    <g id="patch_14">
     <path d="M 753.364076 140.563636 
-L 831.232244 140.563636 
-L 831.232244 172.472727 
+L 825.68718 140.563636 
+L 825.68718 172.472727 
 L 753.364076 172.472727 
 z
 " clip-path="url(#p919deebb80)" style="fill: #3b6998"/>
    </g>
    <g id="patch_15">
     <path d="M 753.364076 201.927273 
-L 839.187502 201.927273 
-L 839.187502 233.836364 
+L 837.021618 201.927273 
+L 837.021618 233.836364 
 L 753.364076 233.836364 
 z
 " clip-path="url(#p919deebb80)" style="fill: #64748b"/>
    </g>
    <g id="patch_16">
     <path d="M 753.364076 263.290909 
-L 853.637361 263.290909 
-L 853.637361 295.2 
+L 857.423376 263.290909 
+L 857.423376 295.2 
 L 753.364076 295.2 
 z
 " clip-path="url(#p919deebb80)" style="fill: #64748b"/>
@@ -732,77 +732,77 @@ L 753.364076 68.4
     </g>
     <g id="xtick_12">
      <g id="line2d_51">
-      <path d="M 804.55107 306 
-L 804.55107 68.4 
+      <path d="M 802.822855 306 
+L 802.822855 68.4 
 " clip-path="url(#p919deebb80)" style="fill: none; stroke: #e2e8f0; stroke-opacity: 0.65; stroke-width: 0.6; stroke-linecap: square"/>
      </g>
      <g id="line2d_52">
       <g>
-       <use xlink:href="#m93a023b369" x="804.55107" y="306" style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.8"/>
+       <use xlink:href="#m93a023b369" x="802.822855" y="306" style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.8"/>
       </g>
      </g>
      <g id="text_38">
-      <text style="font-size: 8.5px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: middle; fill: #0f172a" x="804.55107" y="319.458008" transform="rotate(-0 804.55107 319.458008)">0.2</text>
+      <text style="font-size: 8.5px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: middle; fill: #0f172a" x="802.822855" y="319.458008" transform="rotate(-0 802.822855 319.458008)">0.2</text>
      </g>
     </g>
     <g id="xtick_13">
      <g id="line2d_53">
-      <path d="M 855.738065 306 
-L 855.738065 68.4 
+      <path d="M 852.281634 306 
+L 852.281634 68.4 
 " clip-path="url(#p919deebb80)" style="fill: none; stroke: #e2e8f0; stroke-opacity: 0.65; stroke-width: 0.6; stroke-linecap: square"/>
      </g>
      <g id="line2d_54">
       <g>
-       <use xlink:href="#m93a023b369" x="855.738065" y="306" style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.8"/>
+       <use xlink:href="#m93a023b369" x="852.281634" y="306" style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.8"/>
       </g>
      </g>
      <g id="text_39">
-      <text style="font-size: 8.5px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: middle; fill: #0f172a" x="855.738065" y="319.458008" transform="rotate(-0 855.738065 319.458008)">0.4</text>
+      <text style="font-size: 8.5px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: middle; fill: #0f172a" x="852.281634" y="319.458008" transform="rotate(-0 852.281634 319.458008)">0.4</text>
      </g>
     </g>
     <g id="xtick_14">
      <g id="line2d_55">
-      <path d="M 906.925059 306 
-L 906.925059 68.4 
+      <path d="M 901.740413 306 
+L 901.740413 68.4 
 " clip-path="url(#p919deebb80)" style="fill: none; stroke: #e2e8f0; stroke-opacity: 0.65; stroke-width: 0.6; stroke-linecap: square"/>
      </g>
      <g id="line2d_56">
       <g>
-       <use xlink:href="#m93a023b369" x="906.925059" y="306" style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.8"/>
+       <use xlink:href="#m93a023b369" x="901.740413" y="306" style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.8"/>
       </g>
      </g>
      <g id="text_40">
-      <text style="font-size: 8.5px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: middle; fill: #0f172a" x="906.925059" y="319.458008" transform="rotate(-0 906.925059 319.458008)">0.6</text>
+      <text style="font-size: 8.5px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: middle; fill: #0f172a" x="901.740413" y="319.458008" transform="rotate(-0 901.740413 319.458008)">0.6</text>
      </g>
     </g>
     <g id="xtick_15">
      <g id="line2d_57">
-      <path d="M 958.112054 306 
-L 958.112054 68.4 
+      <path d="M 951.199192 306 
+L 951.199192 68.4 
 " clip-path="url(#p919deebb80)" style="fill: none; stroke: #e2e8f0; stroke-opacity: 0.65; stroke-width: 0.6; stroke-linecap: square"/>
      </g>
      <g id="line2d_58">
       <g>
-       <use xlink:href="#m93a023b369" x="958.112054" y="306" style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.8"/>
+       <use xlink:href="#m93a023b369" x="951.199192" y="306" style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.8"/>
       </g>
      </g>
      <g id="text_41">
-      <text style="font-size: 8.5px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: middle; fill: #0f172a" x="958.112054" y="319.458008" transform="rotate(-0 958.112054 319.458008)">0.8</text>
+      <text style="font-size: 8.5px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: middle; fill: #0f172a" x="951.199192" y="319.458008" transform="rotate(-0 951.199192 319.458008)">0.8</text>
      </g>
     </g>
     <g id="xtick_16">
      <g id="line2d_59">
-      <path d="M 1009.299048 306 
-L 1009.299048 68.4 
+      <path d="M 1000.657971 306 
+L 1000.657971 68.4 
 " clip-path="url(#p919deebb80)" style="fill: none; stroke: #e2e8f0; stroke-opacity: 0.65; stroke-width: 0.6; stroke-linecap: square"/>
      </g>
      <g id="line2d_60">
       <g>
-       <use xlink:href="#m93a023b369" x="1009.299048" y="306" style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.8"/>
+       <use xlink:href="#m93a023b369" x="1000.657971" y="306" style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.8"/>
       </g>
      </g>
      <g id="text_42">
-      <text style="font-size: 8.5px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: middle; fill: #0f172a" x="1009.299048" y="319.458008" transform="rotate(-0 1009.299048 319.458008)">1.0</text>
+      <text style="font-size: 8.5px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: middle; fill: #0f172a" x="1000.657971" y="319.458008" transform="rotate(-0 1000.657971 319.458008)">1.0</text>
      </g>
     </g>
     <g id="text_43">
@@ -852,37 +852,37 @@ L 1009.299048 68.4
     </g>
    </g>
    <g id="line2d_65">
-    <path d="M 796.819543 95.154545 
-L 811.845156 95.154545 
+    <path d="M 788.685801 95.154545 
+L 810.752749 95.154545 
 " clip-path="url(#p919deebb80)" style="fill: none; stroke: #0f172a; stroke-width: 1.55; stroke-linecap: square"/>
    </g>
    <g id="line2d_66">
-    <path d="M 811.845156 86.563636 
-L 811.845156 103.745455 
+    <path d="M 810.752749 86.563636 
+L 810.752749 103.745455 
 " clip-path="url(#p919deebb80)" style="fill: none; stroke: #0f172a; stroke-width: 1.55; stroke-linecap: square"/>
    </g>
    <g id="line2d_67">
-    <path d="M 831.232244 156.518182 
-L 861.733155 156.518182 
+    <path d="M 825.68718 156.518182 
+L 865.039913 156.518182 
 " clip-path="url(#p919deebb80)" style="fill: none; stroke: #0f172a; stroke-width: 1.55; stroke-linecap: square"/>
    </g>
    <g id="line2d_68">
-    <path d="M 861.733155 147.927273 
-L 861.733155 165.109091 
+    <path d="M 865.039913 147.927273 
+L 865.039913 165.109091 
 " clip-path="url(#p919deebb80)" style="fill: none; stroke: #0f172a; stroke-width: 1.55; stroke-linecap: square"/>
    </g>
    <g id="line2d_69">
-    <path d="M 839.187502 217.881818 
-L 860.101654 217.881818 
+    <path d="M 837.021618 217.881818 
+L 838.826791 217.881818 
 " clip-path="url(#p919deebb80)" style="fill: none; stroke: #0f172a; stroke-width: 1.55; stroke-linecap: square"/>
    </g>
    <g id="line2d_70">
-    <path d="M 860.101654 209.290909 
-L 860.101654 226.472727 
+    <path d="M 838.826791 209.290909 
+L 838.826791 226.472727 
 " clip-path="url(#p919deebb80)" style="fill: none; stroke: #0f172a; stroke-width: 1.55; stroke-linecap: square"/>
    </g>
    <g id="line2d_71">
-    <path d="M 853.637361 279.245455 
+    <path d="M 857.423376 279.245455 
 L 874.585622 279.245455 
 " clip-path="url(#p919deebb80)" style="fill: none; stroke: #0f172a; stroke-width: 1.55; stroke-linecap: square"/>
    </g>
@@ -902,16 +902,16 @@ L 1013.9904 306
 " style="fill: none; stroke: #94a3b8; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
    </g>
    <g id="text_48">
-    <text style="font-size: 8px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: start; fill: #0f172a" x="822.270209" y="97.232983" transform="rotate(-0 822.270209 97.232983)">0.17 ms (12.6 dig.)</text>
+    <text style="font-size: 8px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: start; fill: #0f172a" x="821.177802" y="97.232983" transform="rotate(-0 821.177802 97.232983)">0.14 ms (12.6 dig.)</text>
    </g>
    <g id="text_49">
-    <text style="font-size: 8px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: start; fill: #0f172a" x="872.158208" y="158.596619" transform="rotate(-0 872.158208 158.596619)">0.30 ms (12.6 dig.)</text>
+    <text style="font-size: 8px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: start; fill: #0f172a" x="875.464966" y="158.596619" transform="rotate(-0 875.464966 158.596619)">0.29 ms (12.6 dig.)</text>
    </g>
    <g id="text_50">
-    <text style="font-size: 8px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: start; fill: #0f172a" x="870.526707" y="219.960256" transform="rotate(-0 870.526707 219.960256)">0.34 ms (Ref.)</text>
+    <text style="font-size: 8px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: start; fill: #0f172a" x="849.251844" y="219.960256" transform="rotate(-0 849.251844 219.960256)">0.34 ms (Ref.)</text>
    </g>
    <g id="text_51">
-    <text style="font-size: 8px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: start; fill: #0f172a" x="885.010675" y="281.323892" transform="rotate(-0 885.010675 281.323892)">0.39 ms (7.9 dig.)</text>
+    <text style="font-size: 8px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: start; fill: #0f172a" x="885.010675" y="281.323892" transform="rotate(-0 885.010675 281.323892)">0.42 ms (7.9 dig.)</text>
    </g>
    <g id="text_52">
     <text style="font-weight: 700; font-size: 10px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: middle; fill: #0f172a" x="883.677238" y="60.4" transform="rotate(-0 883.677238 60.4)">(C) 4-Solver QP Speed &amp; Agreement</text>

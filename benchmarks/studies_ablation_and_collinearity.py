@@ -215,6 +215,8 @@ class CollinearityStudyResult:
     factor_return_corr: FloatArray
     rbsa_weight_error_corr: FloatArray
     prior_model_weight_error_corr: FloatArray
+    rbsa_error_signed_rms_pp: FloatArray
+    prior_model_error_signed_rms_pp: FloatArray
     rbsa_per_asset_mae_pp: FloatArray
     prior_model_per_asset_mae_pp: FloatArray
     zero_overlay_clamp: ZeroOverlayClampResult
@@ -812,6 +814,14 @@ def _safe_correlation_matrix(samples_2d: FloatArray) -> FloatArray:
     return _as_readonly_f64(corr_sym)
 
 
+def _signed_rms_coupling_matrix_pp(errors_decimal: FloatArray) -> FloatArray:
+    err_pp = np.asarray(errors_decimal, dtype=np.float64) * _PCT_SCALE
+    second_moment = (err_pp.T @ err_pp) / max(float(err_pp.shape[0]), 1.0)
+    second_moment_sym = 0.5 * (second_moment + second_moment.T)
+    signed_rms = np.sign(second_moment_sym) * np.sqrt(np.abs(second_moment_sym))
+    return _as_readonly_f64(signed_rms)
+
+
 @dataclass(frozen=True, slots=True)
 class _RepresentativeErrors:
     err_rbsa: FloatArray
@@ -992,6 +1002,8 @@ def run_collinearity_and_overlay_study(
         factor_return_corr=_safe_correlation_matrix(ds_rep.X_daily),
         rbsa_weight_error_corr=_safe_correlation_matrix(err_rbsa),
         prior_model_weight_error_corr=_safe_correlation_matrix(err_prior),
+        rbsa_error_signed_rms_pp=_signed_rms_coupling_matrix_pp(err_rbsa),
+        prior_model_error_signed_rms_pp=_signed_rms_coupling_matrix_pp(err_prior),
         rbsa_per_asset_mae_pp=_as_readonly_f64(np.mean(np.abs(err_rbsa), axis=0) * _PCT_SCALE),
         prior_model_per_asset_mae_pp=_as_readonly_f64(np.mean(np.abs(err_prior), axis=0) * _PCT_SCALE),
         zero_overlay_clamp=zero_clamp,

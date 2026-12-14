@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "If you use this software in academic or institutional quantitative research, please cite it using the metadata below."
+type: software
+title: "dynamic-portfolio-inversion: Dynamic Convex Portfolio Weight Inversion from Aggregate Return Series"
+abstract: "Domain-agnostic convex optimization library in Python for inferring latent, time-varying portfolio weights from aggregate fund returns and factor benchmarks under collinear fixed-income curves, asynchronous T+1 stale pricing, heavy-tailed noise, and unfunded derivative overlays."
+authors:
+  - family-names: "Heredia de la Cruz"
+    given-names: "Ivan"
+    email: "ivheredia@gmail.com"
+version: "0.1.0"
+license: "Apache-2.0"
+repository-code: "https://github.com/ivheredia/dynamic-portfolio-inversion"
+url: "https://github.com/ivheredia/dynamic-portfolio-inversion"
+keywords:
+  - "portfolio optimization"
+  - "convex optimization"
+  - "return-based style analysis"
+  - "quadratic programming"
+  - "second-order cone programming"
+  - "Huber regression"
+  - "structural breaks"

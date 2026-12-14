@@ -122,12 +122,12 @@ _FUNDED_STACK_COLORS: Final[tuple[str, ...]] = (
 )
 
 # Figure 2 layout and styling constants
-_FIG2_SIZE: Final[tuple[float, float]] = (14.2, 5.4)
-_FIG2_WIDTH_RATIOS: Final[tuple[float, ...]] = (1.0, 1.0, 1.0, 0.052)
-_FIG2_WSPACE: Final[float] = 0.18
-_FIG2_LEFT: Final[float] = 0.068
-_FIG2_RIGHT: Final[float] = 0.938
-_FIG2_TOP: Final[float] = 0.79
+_FIG2_SIZE: Final[tuple[float, float]] = (16.2, 5.55)
+_FIG2_WIDTH_RATIOS: Final[tuple[float, ...]] = (1.0, 0.050, 0.16, 1.0, 1.0, 0.050)
+_FIG2_WSPACE: Final[float] = 0.16
+_FIG2_LEFT: Final[float] = 0.062
+_FIG2_RIGHT: Final[float] = 0.932
+_FIG2_TOP: Final[float] = 0.785
 _FIG2_BOTTOM: Final[float] = 0.17
 _FIG2_TITLE_PAD: Final[float] = 10.0
 _FIG2_XLABEL_ROTATION: Final[float] = 32.0
@@ -138,7 +138,16 @@ _FIG2_CURVE_BOX_SPAN: Final[float] = 4.0
 _FIG2_CURVE_BOX_WIDTH: Final[float] = 1.35
 _FIG2_CBAR_STEPS: Final[int] = 64
 _FIG2_CBAR_OVERLAP_MULT: Final[float] = 1.03
-_FIG2_CBAR_TICKS: Final[tuple[float, ...]] = (-1.0, -0.5, 0.0, 0.5, 1.0)
+_FIG2_CORR_VMAX: Final[float] = 1.0
+_FIG2_CORR_CBAR_TICKS: Final[tuple[float, ...]] = (-1.0, -0.5, 0.0, 0.5, 1.0)
+_FIG2_COUPLING_VMAX_PP: Final[float] = 16.0
+_FIG2_COUPLING_CBAR_TICKS: Final[tuple[float, ...]] = (-16.0, -8.0, 0.0, 8.0, 16.0)
+_FIG2_ZERO_CELL_DISPLAY_TOL: Final[float] = 0.05
+_FIG2_COL_PANEL_A: Final[int] = 0
+_FIG2_COL_CBAR_A: Final[int] = 1
+_FIG2_COL_PANEL_B: Final[int] = 3
+_FIG2_COL_PANEL_C: Final[int] = 4
+_FIG2_COL_CBAR_BC: Final[int] = 5
 _FIG2_CURVE_SLICE_START: Final[int] = 1
 _FIG2_CURVE_SLICE_STOP: Final[int] = 5
 _SHORT_ASSET_LABELS: Final[tuple[str, ...]] = (
@@ -437,20 +446,29 @@ def build_fig1_portfolio_share_vs_naive(bundle: FullBenchmarkBundle) -> Figure:
     return fig
 
 
-def _draw_pure_vector_corr_heatmap(
+def _format_heatmap_cell(val: float, value_fmt: str) -> str:
+    if value_fmt.startswith("+") and abs(val) < _FIG2_ZERO_CELL_DISPLAY_TOL:
+        return format(0.0, value_fmt[1:])
+    return format(val, value_fmt)
+
+
+def _draw_pure_vector_symmetric_heatmap(
     ax: Axes,
-    corr_matrix: FloatArray,
+    matrix: FloatArray,
     *,
+    vmax: float,
+    value_fmt: str,
     title: str,
     show_y_labels: bool,
 ) -> None:
     cmap = matplotlib.colormaps["RdBu_r"]
-    n_dim = int(corr_matrix.shape[0])
+    n_dim = int(matrix.shape[0])
     for row_idx in range(n_dim):
         for col_idx in range(n_dim):
-            val = float(corr_matrix[row_idx, col_idx])
-            norm_val = 0.5 * (val + 1.0)
-            rgba = cmap(float(np.clip(norm_val, 0.0, 1.0)))
+            val = float(matrix[row_idx, col_idx])
+            scaled = float(np.clip(val / vmax, -1.0, 1.0))
+            norm_val = 0.5 * (scaled + 1.0)
+            rgba = cmap(norm_val)
             rect = Rectangle(
                 (float(col_idx), float(row_idx)),
                 1.0,
@@ -460,11 +478,11 @@ def _draw_pure_vector_corr_heatmap(
                 linewidth=_FIG2_CELL_BORDER_WIDTH,
             )
             ax.add_patch(rect)
-            text_color = COLOR_WHITE if abs(val) >= _FIG2_CONTRAST_THRESHOLD else COLOR_NAVY
+            text_color = COLOR_WHITE if abs(scaled) >= _FIG2_CONTRAST_THRESHOLD else COLOR_NAVY
             ax.text(
                 float(col_idx) + 0.5,
                 float(row_idx) + 0.5,
-                f"{val:.2f}",
+                _format_heatmap_cell(val, value_fmt),
                 ha="center",
                 va="center",
                 fontsize=_HEATMAP_CELL_FONT_SIZE,
@@ -495,11 +513,19 @@ def _draw_pure_vector_corr_heatmap(
     ax.set_title(title, fontsize=_PANEL_TITLE_SIZE, fontweight="bold", color=COLOR_NAVY, pad=_FIG2_TITLE_PAD)
 
 
-def _draw_pure_vector_colorbar(ax_cb: Axes) -> None:
+def _draw_pure_vector_colorbar(
+    ax_cb: Axes,
+    *,
+    vmax: float,
+    ticks: tuple[float, ...],
+    tick_fmt: str,
+    label: str,
+) -> None:
     cmap = matplotlib.colormaps["RdBu_r"]
-    step_h = 2.0 / float(_FIG2_CBAR_STEPS)
+    span = 2.0 * vmax
+    step_h = span / float(_FIG2_CBAR_STEPS)
     for idx in range(_FIG2_CBAR_STEPS):
-        y_low = -1.0 + float(idx) * step_h
+        y_low = -vmax + float(idx) * step_h
         norm_mid = (float(idx) + 0.5) / float(_FIG2_CBAR_STEPS)
         band = Rectangle(
             (0.0, y_low),
@@ -511,17 +537,18 @@ def _draw_pure_vector_colorbar(ax_cb: Axes) -> None:
         ax_cb.add_patch(band)
 
     ax_cb.set_xlim(0.0, 1.0)
-    ax_cb.set_ylim(-1.0, 1.0)
+    ax_cb.set_ylim(-vmax, vmax)
     ax_cb.set_xticks([])
     ax_cb.yaxis.tick_right()
     ax_cb.yaxis.set_label_position("right")
-    ax_cb.set_yticks(_FIG2_CBAR_TICKS)
-    ax_cb.set_yticklabels([f"{v:+.1f}" if v != 0.0 else "0.0" for v in _FIG2_CBAR_TICKS])
-    ax_cb.set_ylabel("Correlation")
+    ax_cb.set_yticks(ticks)
+    zero_label = format(0.0, tick_fmt.lstrip("+"))
+    ax_cb.set_yticklabels([format(v, tick_fmt) if v != 0.0 else zero_label for v in ticks])
+    ax_cb.set_ylabel(label)
 
 
 def build_fig2_collinearity_and_error_correlations(bundle: FullBenchmarkBundle) -> Figure:
-    """Build Figure 2: Pure-vector 7x7 factor correlation and weight-error correlation matrices."""
+    """Build Figure 2: Pure-vector 7x7 factor return correlations and signed RMS weight-error coupling (pp)."""
     apply_institutional_rcparams()
     s2 = bundle.collinearity_study
     rbsa_curve_mae = float(np.mean(s2.rbsa_per_asset_mae_pp[_FIG2_CURVE_SLICE_START:_FIG2_CURVE_SLICE_STOP]))
@@ -539,35 +566,60 @@ def build_fig2_collinearity_and_error_correlations(bundle: FullBenchmarkBundle) 
         top=_FIG2_TOP,
         bottom=_FIG2_BOTTOM,
     )
-    ax_a = fig.add_subplot(gs[0, 0])
-    ax_b = fig.add_subplot(gs[0, 1])
-    ax_c = fig.add_subplot(gs[0, 2])
-    ax_cb = fig.add_subplot(gs[0, -1])
-    style_figure_and_axes(fig, (ax_a, ax_b, ax_c, ax_cb), hide_top_right_spines=False)
+    ax_a = fig.add_subplot(gs[0, _FIG2_COL_PANEL_A])
+    ax_cb_a = fig.add_subplot(gs[0, _FIG2_COL_CBAR_A])
+    ax_b = fig.add_subplot(gs[0, _FIG2_COL_PANEL_B])
+    ax_c = fig.add_subplot(gs[0, _FIG2_COL_PANEL_C])
+    ax_cb_bc = fig.add_subplot(gs[0, _FIG2_COL_CBAR_BC])
+    style_figure_and_axes(fig, (ax_a, ax_cb_a, ax_b, ax_c, ax_cb_bc), hide_top_right_spines=False)
 
-    _draw_pure_vector_corr_heatmap(
+    _draw_pure_vector_symmetric_heatmap(
         ax_a,
         s2.factor_return_corr,
+        vmax=_FIG2_CORR_VMAX,
+        value_fmt=".2f",
         title=f"(A) Factor Return Corr(X)\nCondition Number kappa = {s2.representative_condition_number:,.0f}",
         show_y_labels=True,
     )
-    _draw_pure_vector_corr_heatmap(
+    _draw_pure_vector_colorbar(
+        ax_cb_a,
+        vmax=_FIG2_CORR_VMAX,
+        ticks=_FIG2_CORR_CBAR_TICKS,
+        tick_fmt="+.1f",
+        label="Factor Return Corr",
+    )
+    _draw_pure_vector_symmetric_heatmap(
         ax_b,
-        s2.rbsa_weight_error_corr,
-        title=f"(B) Weight-Error Corr — Classical RBSA\nCurve 4-Node MAE = {rbsa_curve_mae:.2f} pp",
+        s2.rbsa_error_signed_rms_pp,
+        vmax=_FIG2_COUPLING_VMAX_PP,
+        value_fmt="+.1f",
+        title=(
+            f"(B) Error Coupling — Classical RBSA (pp)\nsign(Cov)*sqrt(|Cov|) | Curve MAE = {rbsa_curve_mae:.2f} pp"
+        ),
         show_y_labels=False,
     )
     curve_drop_pct = (1.0 - prior_curve_mae / rbsa_curve_mae) * _PCT_SCALE
-    _draw_pure_vector_corr_heatmap(
+    _draw_pure_vector_symmetric_heatmap(
         ax_c,
-        s2.prior_model_weight_error_corr,
-        title=f"(C) Error Corr — CovBlend + 2d + Prior\nCurve MAE = {prior_curve_mae:.2f} pp (-{curve_drop_pct:.1f}%)",
+        s2.prior_model_error_signed_rms_pp,
+        vmax=_FIG2_COUPLING_VMAX_PP,
+        value_fmt="+.1f",
+        title=(
+            f"(C) Error Coupling — CovBlend + 2d + Prior (pp)\n"
+            f"Curve 4-Node MAE = {prior_curve_mae:.2f} pp (-{curve_drop_pct:.1f}%)"
+        ),
         show_y_labels=False,
     )
-    _draw_pure_vector_colorbar(ax_cb)
+    _draw_pure_vector_colorbar(
+        ax_cb_bc,
+        vmax=_FIG2_COUPLING_VMAX_PP,
+        ticks=_FIG2_COUPLING_CBAR_TICKS,
+        tick_fmt="+.0f",
+        label="Signed RMS Error Coupling (pp)",
+    )
 
     fig.suptitle(
-        "Collinear Yield-Curve Diagnostics: Factor Return Correlations vs. Weight-Estimation Error Substitution",
+        "Collinear Yield-Curve Diagnostics: Factor Return Correlations vs. Signed RMS Weight-Error Coupling (pp)",
         y=_SUPTITLE_Y_WIDE,
         fontsize=_SUPTITLE_FONT_SIZE,
         fontweight="bold",

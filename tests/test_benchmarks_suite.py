@@ -212,9 +212,23 @@ def test_study2_kappa_sweep_and_zero_overlay_clamp() -> None:
     assert res.representative_condition_number > 1500.0
     for corr_mat in (res.factor_return_corr, res.rbsa_weight_error_corr, res.prior_model_weight_error_corr):
         assert corr_mat.shape == (7, 7)
+        assert not corr_mat.flags.writeable
         np.testing.assert_allclose(corr_mat, corr_mat.T, rtol=0.0, atol=1e-12)
         np.testing.assert_allclose(np.diag(corr_mat), np.ones(7), rtol=0.0, atol=1e-12)
         assert float(np.max(np.abs(corr_mat))) <= 1.0 + 1e-12
+
+    for srms_mat, per_asset_mae in (
+        (res.rbsa_error_signed_rms_pp, res.rbsa_per_asset_mae_pp),
+        (res.prior_model_error_signed_rms_pp, res.prior_model_per_asset_mae_pp),
+    ):
+        assert srms_mat.shape == (7, 7)
+        assert not srms_mat.flags.writeable
+        np.testing.assert_allclose(srms_mat, srms_mat.T, rtol=0.0, atol=1e-12)
+        assert np.all(np.diag(srms_mat) >= per_asset_mae - 1e-12)
+    assert float(np.min(res.rbsa_error_signed_rms_pp[1:5, 1:5])) < -8.0
+    assert float(np.mean(np.diag(res.prior_model_error_signed_rms_pp)[1:5])) < 0.5 * float(
+        np.mean(np.diag(res.rbsa_error_signed_rms_pp)[1:5])
+    )
 
     assert res.rbsa_per_asset_mae_pp.shape == (7,)
     assert res.prior_model_per_asset_mae_pp.shape == (7,)
@@ -491,6 +505,9 @@ def test_run_suite_quick_end_to_end_and_check_sync(tmp_path: Path) -> None:
         assert "dc:date" not in svg_txt
         assert "image/png;base64" not in svg_txt
         assert "$" not in svg_txt
+        if svg_name == "fig2_collinearity_and_error_correlations.svg":
+            assert "Signed RMS Error Coupling (pp)" in svg_txt
+            assert "Error Coupling" in svg_txt
         png_path = preview_dir / svg_name.replace(".svg", ".png")
         assert png_path.is_file(), f"Missing PNG preview: {png_path}"
 
