@@ -33,7 +33,7 @@ _SMOOTH_EPS: Final[float] = 1e-16
 _SLACK_PAD: Final[float] = 0.5
 _HUBER_EPIGRAPH_BLOCKS: Final[int] = 3
 _PRIOR_REF_RIDGE_GAMMA: Final[float] = 1e-4
-_PRIOR_SIG_EPS_FLOOR: Final[float] = 1e-6
+_PRIOR_PCT_SIG_EPS_FLOOR: Final[float] = 1e-4
 
 
 def _resolve_prior_default_sig_eps(
@@ -60,7 +60,7 @@ def _resolve_prior_default_sig_eps(
     w_ref = _qp.solve_qp_clarabel(p_ref, q_ref, constraints)
     res = y_arr - x_arr @ w_ref
     mad = float(np.median(np.abs(res - float(np.median(res)))))
-    return float(max(NORMAL_CONSISTENT_MAD_FACTOR * mad, _PRIOR_SIG_EPS_FLOOR))
+    return float(max(NORMAL_CONSISTENT_MAD_FACTOR * mad, _PRIOR_PCT_SIG_EPS_FLOOR / return_scale))
 
 
 @dataclass(frozen=True, slots=True)

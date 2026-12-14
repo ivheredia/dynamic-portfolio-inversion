@@ -17,6 +17,31 @@ def _parse_lam_turn_spec(lam_turn: _t.TurnoverPenaltySpec) -> float | None:
     return _t._require_scalar(lam_turn, "lam_turn", 0.0)
 
 
+def _resolve_auto_adaptation_config(
+    adaptation_config: DynamicAdaptationConfig | None,
+    *,
+    win_days: int,
+    hl_days: float | None,
+    blk_days: int,
+    penalty_blend_eta: float | None,
+) -> DynamicAdaptationConfig:
+    if adaptation_config is not None:
+        return adaptation_config
+    if penalty_blend_eta is not None:
+        eta_val = _t._require_scalar(penalty_blend_eta, "penalty_blend_eta", 0.0, 1.0)
+        return DynamicAdaptationConfig(
+            window_days=win_days,
+            halflife_days=hl_days,
+            block_days=blk_days,
+            eta_grid=(eta_val,),
+        )
+    return DynamicAdaptationConfig(
+        window_days=win_days,
+        halflife_days=hl_days,
+        block_days=blk_days,
+    )
+
+
 def invert_rolling(
     X: _t.FloatArray,
     y: _t.FloatArray,
@@ -56,6 +81,8 @@ def invert_rolling(
     """Invert aggregate portfolio returns causally across rolling multi-period windows."""
     if adaptation_config is not None and not isinstance(adaptation_config, DynamicAdaptationConfig):
         raise ValueError("adaptation_config must be a DynamicAdaptationConfig instance or None.")
+    if adaptation_config is not None and penalty_blend_eta is not None:
+        raise ValueError("Pass penalty_blend_eta via adaptation_config.eta_grid when adaptation_config is provided.")
     parsed_lam = _parse_lam_turn_spec(lam_turn)
     lam1 = _t._require_scalar(l1_turnover, "l1_turnover", 0.0)
     if adaptation_config is not None and (parsed_lam is not None or step_adapter is not None or lam1 > 0.0):
@@ -81,20 +108,19 @@ def invert_rolling(
     if parsed_lam is None:
         eff_lam = 0.0
         if step_adapter is None and inp.lam1 == 0.0:
-            eff_cfg = (
-                DynamicAdaptationConfig(
-                    window_days=inp.win_days,
-                    halflife_days=inp.hl_days,
-                    block_days=inp.blk_days,
-                )
-                if adaptation_config is None
-                else adaptation_config
+            eff_cfg = _resolve_auto_adaptation_config(
+                adaptation_config,
+                win_days=inp.win_days,
+                hl_days=inp.hl_days,
+                blk_days=inp.blk_days,
+                penalty_blend_eta=penalty_blend_eta,
             )
             eff_adapter: _t.StepAdapter | None = build_dynamic_step_adapter(
                 constraints,
                 period_starts=inp.grid.period_starts,
                 period_ends=inp.grid.period_ends,
                 config=eff_cfg,
+                return_scale=inp.scale,
             )
         else:
             eff_adapter = step_adapter

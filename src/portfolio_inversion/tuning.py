@@ -18,6 +18,7 @@ _DEFAULT_ETA_GRID: Final[tuple[float, ...]] = (0.04, 0.12, 0.25)
 _MIN_CV_OOS_PERIODS: Final[int] = 2
 _BREAK_COOLDOWN_STEPS: Final[int] = 2
 _RESIDUAL_SCALE_FLOOR: Final[float] = 1e-6
+_PCT_RESIDUAL_SCALE_FLOOR: Final[float] = 1e-4
 
 DynamicPriorBuilder = Callable[[_t.RollingStepContext, float, bool], Sequence[_t.GaussianLinearPrior]]
 
@@ -177,6 +178,7 @@ def select_regularization_oos_cv(
     warm_start_days: int = 84,
     block_days: int = 2,
     min_train_periods: int = 4,
+    return_scale: float = 100.0,
 ) -> RegularizationTuningResult:
     """Select ``(lam_turn, penalty_blend_eta)`` via causal 1-step-ahead walk-forward Huber OOS cross-validation."""
     if not isinstance(constraints, _t.LinearConstraints):
@@ -189,6 +191,7 @@ def select_regularization_oos_cv(
     ws_days = _t._require_int(warm_start_days, "warm_start_days", 0)
     blk_days = _t._require_int(block_days, "block_days", 1)
     min_train = _t._require_int(min_train_periods, "min_train_periods", 1)
+    scale = _t._require_scalar(return_scale, "return_scale", 0.0, strict=True)
     lam_tuple = _validate_grid(lam_grid, "lam_grid", low=0.0)
     eta_tuple = _validate_grid(eta_grid, "eta_grid", low=0.0, high=1.0)
     grid = _rc._resolve_period_grid(
@@ -230,6 +233,7 @@ def select_regularization_oos_cv(
                 penalty_metric="cov_blend",
                 penalty_blend_eta=eta_val,
                 block_days=blk_days,
+                return_scale=scale,
             )
             candidate_residuals.append((lam_val, eta_val, roll_res.oos_y - roll_res.oos_y_hat))
 
@@ -237,7 +241,7 @@ def select_regularization_oos_cv(
     mid_mad = float(np.median(np.abs(mid_res - float(np.median(mid_res)))))
     common_delta = max(
         _hs.HUBER_GAUSSIAN_95_EFFICIENCY_K * _hs.NORMAL_CONSISTENT_MAD_FACTOR * mid_mad,
-        _RESIDUAL_SCALE_FLOOR,
+        _PCT_RESIDUAL_SCALE_FLOOR / scale,
     )
     best_lam = mid_lam
     best_eta = mid_eta
@@ -278,6 +282,7 @@ def _recalibrate_cv_if_due(
     starts: _t.IntArray,
     ends: _t.IntArray,
     cfg: DynamicAdaptationConfig,
+    return_scale: float,
 ) -> None:
     if state.steps_since_cv < cfg.cv_recalibration_stride:
         return
@@ -302,6 +307,7 @@ def _recalibrate_cv_if_due(
         warm_start_days=cfg.warm_start_days,
         block_days=cfg.block_days,
         min_train_periods=cfg.min_cv_train_periods,
+        return_scale=return_scale,
     )
     state.current_lam = cv_res.lam_turn
     state.current_eta = cv_res.penalty_blend_eta
@@ -345,6 +351,7 @@ def build_dynamic_step_adapter(
     period_ends: Sequence[int] | _t.IntArray,
     config: DynamicAdaptationConfig | None = None,
     prior_builder: DynamicPriorBuilder | None = None,
+    return_scale: float = 100.0,
 ) -> _t.StepAdapter:
     """Build a strictly causal ``StepAdapter`` combining walk-forward OOS-CV, LM-HAC break gating, and rolling MAD."""
     if not isinstance(constraints, _t.LinearConstraints):
@@ -357,6 +364,8 @@ def build_dynamic_step_adapter(
         raise ValueError("config must be a DynamicAdaptationConfig instance or None.")
     if prior_builder is not None and not callable(prior_builder):
         raise ValueError("prior_builder must be callable or None.")
+    scale = _t._require_scalar(return_scale, "return_scale", 0.0, strict=True)
+    scale_floor = _PCT_RESIDUAL_SCALE_FLOOR / scale
 
     cfg = DynamicAdaptationConfig() if config is None else config
     mid_lam = cfg.lam_grid[len(cfg.lam_grid) // 2]
@@ -376,7 +385,7 @@ def build_dynamic_step_adapter(
             state.current_eta = mid_eta
             state.last_break_step = None
         state.last_seen_step = ctx.step_index
-        _recalibrate_cv_if_due(state, ctx, constraints, starts=starts, ends=ends, cfg=cfg)
+        _recalibrate_cv_if_due(state, ctx, constraints, starts=starts, ends=ends, cfg=cfg, return_scale=scale)
         state.steps_since_cv += 1
         lam_step, is_break_regime = _evaluate_break_gate(state, ctx, cfg=cfg)
         priors: tuple[_t.GaussianLinearPrior, ...] | None = None
@@ -390,6 +399,7 @@ def build_dynamic_step_adapter(
                     ctx.y_history[win_start : ctx.period_end],
                     ctx.w_prev,
                     block_days=cfg.block_days,
+                    floor=scale_floor,
                 )
                 priors = tuple(prior_builder(ctx, sig_eps_t, is_break_regime))
         return _t.RollingStepSpec(

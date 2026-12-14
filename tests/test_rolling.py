@@ -803,6 +803,116 @@ def test_invert_rolling_ergonomic_defaults_lam_turn_auto_parity_and_validations(
             l1_turnover=0.05,
             adaptation_config=custom_cfg,
         )
+    with pytest.raises(ValueError, match="eta_grid"):
+        invert_rolling(
+            x_mat,
+            y_vec,
+            cons,
+            lam_turn="auto",
+            penalty_blend_eta=0.15,
+            adaptation_config=custom_cfg,
+        )
+
+    # 6. Explicit penalty_blend_eta under lam_turn="auto" (adaptation_config=None) pins eta_grid=(eta_val,)
+    res_auto_eta = invert_rolling(
+        x_mat,
+        y_vec,
+        cons,
+        step_days=21,
+        eval_start_period=4,
+        window_days=63,
+        halflife_days=21.0,
+        block_days=2,
+        penalty_blend_eta=0.35,
+        warm_start_days=84,
+    )
+    pinned_eta_cfg = DynamicAdaptationConfig(
+        window_days=63,
+        halflife_days=21.0,
+        block_days=2,
+        eta_grid=(0.35,),
+    )
+    res_pinned_cfg = invert_rolling(
+        x_mat,
+        y_vec,
+        cons,
+        step_days=21,
+        eval_start_period=4,
+        window_days=63,
+        halflife_days=21.0,
+        block_days=2,
+        adaptation_config=pinned_eta_cfg,
+        warm_start_days=84,
+    )
+    assert np.array_equal(res_auto_eta.weights, res_pinned_cfg.weights)
+    assert not np.allclose(res_auto_eta.weights, res_prior_auto.weights)
+    with pytest.raises(ValueError, match="penalty_blend_eta"):
+        invert_rolling(x_mat, y_vec, cons, lam_turn="auto", penalty_blend_eta=1.5)
+
+    # 7. Return-scale invariance under lam_turn="auto" and block_days=1 (+ auto-scaled Gaussian prior)
+    auto_p = GaussianLinearPrior(
+        name="tilt_p",
+        a_vec=np.array([1.0, -1.0, 0.0, 0.0], dtype=np.float64),
+        target=0.05,
+        sigma=0.20,
+        sig_eps=None,
+    )
+    res_dec = invert_rolling(
+        x_mat,
+        y_vec,
+        cons,
+        step_days=21,
+        eval_start_period=6,
+        window_days=63,
+        halflife_days=21.0,
+        block_days=1,
+        gaussian_priors=(auto_p,),
+        warm_start_days=84,
+        return_scale=100.0,
+    )
+    res_pct = invert_rolling(
+        100.0 * x_mat,
+        100.0 * y_vec,
+        cons,
+        step_days=21,
+        eval_start_period=6,
+        window_days=63,
+        halflife_days=21.0,
+        block_days=1,
+        gaussian_priors=(auto_p,),
+        warm_start_days=84,
+        return_scale=1.0,
+    )
+    assert float(np.max(np.abs(res_dec.weights - res_pct.weights))) <= 1e-10
+
+    # Zero-residual return_scale floor invariance for auto-scaled prior
+    w_exact = np.array([0.40, 0.30, 0.20, 0.10], dtype=np.float64)
+    y_exact = x_mat @ w_exact
+    res_zero_dec = invert_rolling(
+        x_mat[:126],
+        y_exact[:126],
+        cons,
+        step_days=21,
+        eval_start_period=2,
+        window_days=42,
+        block_days=1,
+        gaussian_priors=(auto_p,),
+        warm_start_days=42,
+        return_scale=100.0,
+    )
+    res_zero_pct = invert_rolling(
+        100.0 * x_mat[:126],
+        100.0 * y_exact[:126],
+        cons,
+        step_days=21,
+        eval_start_period=2,
+        window_days=42,
+        block_days=1,
+        gaussian_priors=(auto_p,),
+        warm_start_days=42,
+        return_scale=1.0,
+    )
+    assert float(np.max(np.abs(res_zero_dec.weights - res_zero_pct.weights))) <= 1e-10
 
 
 @settings(max_examples=20, deadline=None)

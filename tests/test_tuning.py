@@ -481,6 +481,39 @@ def test_select_regularization_oos_cv_short_fallback_and_regime_discrimination()
         select_regularization_oos_cv(x_mat, y_vec, cons, step_days=14, eta_grid=(1.5,))
     with pytest.raises(ValueError, match="min_train_periods"):
         select_regularization_oos_cv(x_mat, y_vec, cons, step_days=14, min_train_periods=0)
+    with pytest.raises(ValueError, match="return_scale"):
+        select_regularization_oos_cv(x_mat, y_vec, cons, step_days=14, return_scale=0.0)
+
+    cv_pct = select_regularization_oos_cv(
+        100.0 * x_mat,
+        100.0 * y_vec,
+        cons,
+        step_days=14,
+        lam_grid=(0.05, 0.60, 4.00),
+        eta_grid=(0.04, 0.20),
+        window_days=28,
+        halflife_days=14.0,
+        warm_start_days=28,
+        block_days=1,
+        min_train_periods=3,
+        return_scale=1.0,
+    )
+    cv_dec_1d = select_regularization_oos_cv(
+        x_mat,
+        y_vec,
+        cons,
+        step_days=14,
+        lam_grid=(0.05, 0.60, 4.00),
+        eta_grid=(0.04, 0.20),
+        window_days=28,
+        halflife_days=14.0,
+        warm_start_days=28,
+        block_days=1,
+        min_train_periods=3,
+        return_scale=100.0,
+    )
+    assert cv_pct.lam_turn == cv_dec_1d.lam_turn
+    assert cv_pct.penalty_blend_eta == cv_dec_1d.penalty_blend_eta
 
 
 def test_build_dynamic_step_adapter_break_gate_priors_and_edge_branches() -> None:
@@ -643,6 +676,8 @@ def test_build_dynamic_step_adapter_break_gate_priors_and_edge_branches() -> Non
         build_dynamic_step_adapter(cons, period_starts=starts, period_ends=ends, config=cast(Any, "bad"))
     with pytest.raises(ValueError, match="prior_builder"):
         build_dynamic_step_adapter(cons, period_starts=starts, period_ends=ends, prior_builder=cast(Any, 123))
+    with pytest.raises(ValueError, match="return_scale"):
+        build_dynamic_step_adapter(cons, period_starts=starts, period_ends=ends, return_scale=-1.0)
 
 
 def test_dynamic_step_adapter_reentrancy_zero_state_leakage_and_negative_cooldown() -> None:

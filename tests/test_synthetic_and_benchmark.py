@@ -323,6 +323,7 @@ def test_readme_python_snippets_execute_and_references_katex_hygiene() -> None:
     in_fence = False
     display_delim_lines: list[int] = []
     in_display_math = False
+    total_inline_spans = 0
     for lineno, line in enumerate(readme_text.splitlines(), start=1):
         stripped = line.lstrip()
         if stripped.startswith("```"):
@@ -343,6 +344,7 @@ def test_readme_python_snippets_execute_and_references_katex_hygiene() -> None:
                 f"README.md:L{lineno} '\\begin{{aligned}}' prohibited inside single-line math."
             )
             inline_spans = re.findall(r"\$([^$]+)\$", no_code_line)
+            total_inline_spans += len(inline_spans)
             assert no_code_line.count("$") == 2 * len(inline_spans), (
                 f"README.md:L{lineno} unbalanced inline '$' delimiters: {line!r}"
             )
@@ -351,6 +353,7 @@ def test_readme_python_snippets_execute_and_references_katex_hygiene() -> None:
 
     assert len(display_delim_lines) >= 4
     assert len(display_delim_lines) % 2 == 0, f"Unbalanced '$$' count in README.md at lines {display_delim_lines}."
+    assert total_inline_spans >= 20, f"Expected >= 20 inline '$...$' math spans in README.md, got {total_inline_spans}."
 
     # 4. Assert numbered figure captions and institutional asset labels (zero internal identifiers)
     fig1_pos = readme_text.find("*Figure 1.")
