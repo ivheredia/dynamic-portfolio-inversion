@@ -1,0 +1,935 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="1036.8pt" height="360pt" viewBox="0 0 1036.8 360" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.11.2, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 360 
+L 1036.8 360 
+L 1036.8 0 
+L 0 0 
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 57.024 306 
+L 307.626235 306 
+L 307.626235 68.4 
+L 57.024 68.4 
+z
+" style="fill: #ffffff"/>
+   </g>
+   <g id="matplotlib.axis_1">
+    <g id="xtick_1">
+     <g id="line2d_1">
+      <defs>
+       <path id="m93a023b369" d="M 0 0 
+L 0 3.5 
+" style="stroke: #0f172a; stroke-width: 0.8"/>
+      </defs>
+      <g>
+       <use xlink:href="#m93a023b369" x="69.554112" y="306" style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_1">
+      <text style="font-size: 8.5px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: middle; fill: #0f172a" x="69.554112" y="319.458008" transform="rotate(-0 69.554112 319.458008)">0%</text>
+     </g>
+    </g>
+    <g id="xtick_2">
+     <g id="line2d_2">
+      <g>
+       <use xlink:href="#m93a023b369" x="144.734782" y="306" style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_2">
+      <text style="font-size: 8.5px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: middle; fill: #0f172a" x="144.734782" y="319.458008" transform="rotate(-0 144.734782 319.458008)">15%</text>
+     </g>
+    </g>
+    <g id="xtick_3">
+     <g id="line2d_3">
+      <g>
+       <use xlink:href="#m93a023b369" x="219.915453" y="306" style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_3">
+      <text style="font-size: 8.5px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: middle; fill: #0f172a" x="219.915453" y="319.458008" transform="rotate(-0 219.915453 319.458008)">30%</text>
+     </g>
+    </g>
+    <g id="xtick_4">
+     <g id="line2d_4">
+      <g>
+       <use xlink:href="#m93a023b369" x="295.096123" y="306" style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_4">
+      <text style="font-size: 8.5px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: middle; fill: #0f172a" x="295.096123" y="319.458008" transform="rotate(-0 295.096123 319.458008)">45%</text>
+     </g>
+    </g>
+    <g id="text_5">
+     <text style="font-size: 9px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: middle; fill: #0f172a" x="182.325117" y="332.338594" transform="rotate(-0 182.325117 332.338594)">T+1 Stale-Pricing Lag Fraction</text>
+    </g>
+   </g>
+   <g id="matplotlib.axis_2">
+    <g id="ytick_1">
+     <g id="line2d_5">
+      <path d="M 57.024 306 
+L 307.626235 306 
+" clip-path="url(#pf6755b75e5)" style="fill: none; stroke: #e2e8f0; stroke-opacity: 0.65; stroke-width: 0.6; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_6">
+      <defs>
+       <path id="md5322a2256" d="M 0 0 
+L -3.5 0 
+" style="stroke: #0f172a; stroke-width: 0.8"/>
+      </defs>
+      <g>
+       <use xlink:href="#md5322a2256" x="57.024" y="306" style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_6">
+      <text style="font-size: 8.5px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: end; fill: #0f172a" x="50.024" y="309.229004" transform="rotate(-0 50.024 309.229004)">3</text>
+     </g>
+    </g>
+    <g id="ytick_2">
+     <g id="line2d_7">
+      <path d="M 57.024 263.571429 
+L 307.626235 263.571429 
+" clip-path="url(#pf6755b75e5)" style="fill: none; stroke: #e2e8f0; stroke-opacity: 0.65; stroke-width: 0.6; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_8">
+      <g>
+       <use xlink:href="#md5322a2256" x="57.024" y="263.571429" style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_7">
+      <text style="font-size: 8.5px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: end; fill: #0f172a" x="50.024" y="266.800432" transform="rotate(-0 50.024 266.800432)">4</text>
+     </g>
+    </g>
+    <g id="ytick_3">
+     <g id="line2d_9">
+      <path d="M 57.024 221.142857 
+L 307.626235 221.142857 
+" clip-path="url(#pf6755b75e5)" style="fill: none; stroke: #e2e8f0; stroke-opacity: 0.65; stroke-width: 0.6; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_10">
+      <g>
+       <use xlink:href="#md5322a2256" x="57.024" y="221.142857" style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_8">
+      <text style="font-size: 8.5px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: end; fill: #0f172a" x="50.024" y="224.371861" transform="rotate(-0 50.024 224.371861)">5</text>
+     </g>
+    </g>
+    <g id="ytick_4">
+     <g id="line2d_11">
+      <path d="M 57.024 178.714286 
+L 307.626235 178.714286 
+" clip-path="url(#pf6755b75e5)" style="fill: none; stroke: #e2e8f0; stroke-opacity: 0.65; stroke-width: 0.6; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_12">
+      <g>
+       <use xlink:href="#md5322a2256" x="57.024" y="178.714286" style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_9">
+      <text style="font-size: 8.5px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: end; fill: #0f172a" x="50.024" y="181.94329" transform="rotate(-0 50.024 181.94329)">6</text>
+     </g>
+    </g>
+    <g id="ytick_5">
+     <g id="line2d_13">
+      <path d="M 57.024 136.285714 
+L 307.626235 136.285714 
+" clip-path="url(#pf6755b75e5)" style="fill: none; stroke: #e2e8f0; stroke-opacity: 0.65; stroke-width: 0.6; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_14">
+      <g>
+       <use xlink:href="#md5322a2256" x="57.024" y="136.285714" style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_10">
+      <text style="font-size: 8.5px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: end; fill: #0f172a" x="50.024" y="139.514718" transform="rotate(-0 50.024 139.514718)">7</text>
+     </g>
+    </g>
+    <g id="ytick_6">
+     <g id="line2d_15">
+      <path d="M 57.024 93.857143 
+L 307.626235 93.857143 
+" clip-path="url(#pf6755b75e5)" style="fill: none; stroke: #e2e8f0; stroke-opacity: 0.65; stroke-width: 0.6; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_16">
+      <g>
+       <use xlink:href="#md5322a2256" x="57.024" y="93.857143" style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_11">
+      <text style="font-size: 8.5px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: end; fill: #0f172a" x="50.024" y="97.086147" transform="rotate(-0 50.024 97.086147)">8</text>
+     </g>
+    </g>
+    <g id="text_12">
+     <text style="font-size: 9px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: middle; fill: #0f172a" x="38.453766" y="187.2" transform="rotate(-90 38.453766 187.2)">Curve 4-Node MAE (pp)</text>
+    </g>
+   </g>
+   <g id="line2d_17">
+    <path d="M 69.554112 231.421805 
+L 144.734782 219.583791 
+L 219.915453 182.738761 
+L 295.096123 130.912802 
+" clip-path="url(#pf6755b75e5)" style="fill: none; stroke-dasharray: 5.735,2.48; stroke-dashoffset: 0; stroke: #dc2626; stroke-width: 1.55"/>
+    <defs>
+     <path id="m14aabda7d8" d="M 0 -2.75 
+L -2.75 2.75 
+L 2.75 2.75 
+z
+" style="stroke: #dc2626; stroke-linejoin: miter"/>
+    </defs>
+    <g clip-path="url(#pf6755b75e5)">
+     <use xlink:href="#m14aabda7d8" x="69.554112" y="231.421805" style="fill: #dc2626; stroke: #dc2626; stroke-linejoin: miter"/>
+     <use xlink:href="#m14aabda7d8" x="144.734782" y="219.583791" style="fill: #dc2626; stroke: #dc2626; stroke-linejoin: miter"/>
+     <use xlink:href="#m14aabda7d8" x="219.915453" y="182.738761" style="fill: #dc2626; stroke: #dc2626; stroke-linejoin: miter"/>
+     <use xlink:href="#m14aabda7d8" x="295.096123" y="130.912802" style="fill: #dc2626; stroke: #dc2626; stroke-linejoin: miter"/>
+    </g>
+   </g>
+   <g id="line2d_18">
+    <path d="M 69.554112 257.932273 
+L 144.734782 241.157772 
+L 219.915453 199.882382 
+L 295.096123 144.67299 
+" clip-path="url(#pf6755b75e5)" style="fill: none; stroke: #3b6998; stroke-width: 1.55; stroke-linecap: square"/>
+    <defs>
+     <path id="ma45d95e139" d="M 0 2.75 
+C 0.729309 2.75 1.428845 2.460243 1.944544 1.944544 
+C 2.460243 1.428845 2.75 0.729309 2.75 0 
+C 2.75 -0.729309 2.460243 -1.428845 1.944544 -1.944544 
+C 1.428845 -2.460243 0.729309 -2.75 0 -2.75 
+C -0.729309 -2.75 -1.428845 -2.460243 -1.944544 -1.944544 
+C -2.460243 -1.428845 -2.75 -0.729309 -2.75 0 
+C -2.75 0.729309 -2.460243 1.428845 -1.944544 1.944544 
+C -1.428845 2.460243 -0.729309 2.75 0 2.75 
+z
+" style="stroke: #3b6998"/>
+    </defs>
+    <g clip-path="url(#pf6755b75e5)">
+     <use xlink:href="#ma45d95e139" x="69.554112" y="257.932273" style="fill: #3b6998; stroke: #3b6998"/>
+     <use xlink:href="#ma45d95e139" x="144.734782" y="241.157772" style="fill: #3b6998; stroke: #3b6998"/>
+     <use xlink:href="#ma45d95e139" x="219.915453" y="199.882382" style="fill: #3b6998; stroke: #3b6998"/>
+     <use xlink:href="#ma45d95e139" x="295.096123" y="144.67299" style="fill: #3b6998; stroke: #3b6998"/>
+    </g>
+   </g>
+   <g id="line2d_19">
+    <path d="M 69.554112 279.364138 
+L 144.734782 268.361553 
+L 219.915453 241.508525 
+L 295.096123 208.245127 
+" clip-path="url(#pf6755b75e5)" style="fill: none; stroke: #0d9488; stroke-width: 2.1; stroke-linecap: square"/>
+    <defs>
+     <path id="m931a114ffe" d="M -2.75 2.75 
+L 2.75 2.75 
+L 2.75 -2.75 
+L -2.75 -2.75 
+z
+" style="stroke: #0d9488; stroke-linejoin: miter"/>
+    </defs>
+    <g clip-path="url(#pf6755b75e5)">
+     <use xlink:href="#m931a114ffe" x="69.554112" y="279.364138" style="fill: #0d9488; stroke: #0d9488; stroke-linejoin: miter"/>
+     <use xlink:href="#m931a114ffe" x="144.734782" y="268.361553" style="fill: #0d9488; stroke: #0d9488; stroke-linejoin: miter"/>
+     <use xlink:href="#m931a114ffe" x="219.915453" y="241.508525" style="fill: #0d9488; stroke: #0d9488; stroke-linejoin: miter"/>
+     <use xlink:href="#m931a114ffe" x="295.096123" y="208.245127" style="fill: #0d9488; stroke: #0d9488; stroke-linejoin: miter"/>
+    </g>
+   </g>
+   <g id="patch_3">
+    <path d="M 57.024 306 
+L 57.024 68.4 
+" style="fill: none; stroke: #94a3b8; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="patch_4">
+    <path d="M 57.024 306 
+L 307.626235 306 
+" style="fill: none; stroke: #94a3b8; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="text_13">
+    <text style="font-weight: 700; font-size: 10px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: middle; fill: #0f172a" x="182.325117" y="60.4" transform="rotate(-0 182.325117 60.4)">(A) T+1 Stale-Pricing Attenuation</text>
+   </g>
+   <g id="legend_1">
+    <g id="patch_5">
+     <path d="M 62.484 109.741828 
+L 195.369188 109.741828 
+Q 196.929188 109.741828 196.929188 108.181828 
+L 196.929188 73.86 
+Q 196.929188 72.3 195.369188 72.3 
+L 62.484 72.3 
+Q 60.924 72.3 60.924 73.86 
+L 60.924 108.181828 
+Q 60.924 109.741828 62.484 109.741828 
+z
+" style="fill: #f8fafc; opacity: 0.8; stroke: #cbd5e1; stroke-linejoin: miter"/>
+    </g>
+    <g id="line2d_20">
+     <path d="M 64.044 78.616781 
+L 71.844 78.616781 
+L 79.644 78.616781 
+" style="fill: none; stroke-dasharray: 5.735,2.48; stroke-dashoffset: 0; stroke: #dc2626; stroke-width: 1.55"/>
+     <g>
+      <use xlink:href="#m14aabda7d8" x="71.844" y="78.616781" style="fill: #dc2626; stroke: #dc2626; stroke-linejoin: miter"/>
+     </g>
+    </g>
+    <g id="text_14">
+     <text style="font-size: 7.8px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: start; fill: #0f172a" x="85.884" y="81.346781" transform="rotate(-0 85.884 81.346781)">[Neg. Ctrl] Squared-Mag Wt</text>
+    </g>
+    <g id="line2d_21">
+     <path d="M 64.044 90.317391 
+L 71.844 90.317391 
+L 79.644 90.317391 
+" style="fill: none; stroke: #3b6998; stroke-width: 1.55; stroke-linecap: square"/>
+     <g>
+      <use xlink:href="#ma45d95e139" x="71.844" y="90.317391" style="fill: #3b6998; stroke: #3b6998"/>
+     </g>
+    </g>
+    <g id="text_15">
+     <text style="font-size: 7.8px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: start; fill: #0f172a" x="85.884" y="93.047391" transform="rotate(-0 85.884 93.047391)">1d L2 (CovBlend)</text>
+    </g>
+    <g id="line2d_22">
+     <path d="M 64.044 102.018 
+L 71.844 102.018 
+L 79.644 102.018 
+" style="fill: none; stroke: #0d9488; stroke-width: 2.1; stroke-linecap: square"/>
+     <g>
+      <use xlink:href="#m931a114ffe" x="71.844" y="102.018" style="fill: #0d9488; stroke: #0d9488; stroke-linejoin: miter"/>
+     </g>
+    </g>
+    <g id="text_16">
+     <text style="font-size: 7.8px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: start; fill: #0f172a" x="85.884" y="104.748" transform="rotate(-0 85.884 104.748)">2d Huber + CovBlend</text>
+    </g>
+   </g>
+  </g>
+  <g id="axes_2">
+   <g id="patch_6">
+    <path d="M 385.145859 306 
+L 675.844451 306 
+L 675.844451 68.4 
+L 385.145859 68.4 
+z
+" style="fill: #ffffff"/>
+   </g>
+   <g id="patch_7">
+    <path d="M 501.425296 306 
+L 559.565015 306 
+L 559.565015 68.4 
+L 501.425296 68.4 
+z
+" clip-path="url(#p03288f833a)" style="fill: #fef3c7; opacity: 0.7; stroke: #fef3c7; stroke-linejoin: miter"/>
+   </g>
+   <g id="matplotlib.axis_3">
+    <g id="xtick_5">
+     <g id="line2d_23">
+      <g>
+       <use xlink:href="#m93a023b369" x="385.145859" y="306" style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_17">
+      <text style="font-size: 8.5px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: middle; fill: #0f172a" x="385.145859" y="319.458008" transform="rotate(-0 385.145859 319.458008)">P1</text>
+     </g>
+    </g>
+    <g id="xtick_6">
+     <g id="line2d_24">
+      <g>
+       <use xlink:href="#m93a023b369" x="443.285578" y="306" style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_18">
+      <text style="font-size: 8.5px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: middle; fill: #0f172a" x="443.285578" y="319.458008" transform="rotate(-0 443.285578 319.458008)">P8</text>
+     </g>
+    </g>
+    <g id="xtick_7">
+     <g id="line2d_25">
+      <g>
+       <use xlink:href="#m93a023b369" x="501.425296" y="306" style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_19">
+      <text style="font-size: 8.5px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: middle; fill: #0f172a" x="501.425296" y="319.458008" transform="rotate(-0 501.425296 319.458008)">P15</text>
+     </g>
+    </g>
+    <g id="xtick_8">
+     <g id="line2d_26">
+      <g>
+       <use xlink:href="#m93a023b369" x="559.565015" y="306" style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_20">
+      <text style="font-size: 8.5px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: middle; fill: #0f172a" x="559.565015" y="319.458008" transform="rotate(-0 559.565015 319.458008)">P22</text>
+     </g>
+    </g>
+    <g id="xtick_9">
+     <g id="line2d_27">
+      <g>
+       <use xlink:href="#m93a023b369" x="617.704733" y="306" style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_21">
+      <text style="font-size: 8.5px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: middle; fill: #0f172a" x="617.704733" y="319.458008" transform="rotate(-0 617.704733 319.458008)">P29</text>
+     </g>
+    </g>
+    <g id="xtick_10">
+     <g id="line2d_28">
+      <g>
+       <use xlink:href="#m93a023b369" x="675.844451" y="306" style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_22">
+      <text style="font-size: 8.5px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: middle; fill: #0f172a" x="675.844451" y="319.458008" transform="rotate(-0 675.844451 319.458008)">P36</text>
+     </g>
+    </g>
+    <g id="text_23">
+     <text style="font-size: 9px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: middle; fill: #0f172a" x="530.495155" y="332.338594" transform="rotate(-0 530.495155 332.338594)">OOS Evaluation Period (Cash &lt;= 20%)</text>
+    </g>
+   </g>
+   <g id="matplotlib.axis_4">
+    <g id="ytick_7">
+     <g id="line2d_29">
+      <path d="M 385.145859 306 
+L 675.844451 306 
+" clip-path="url(#p03288f833a)" style="fill: none; stroke: #e2e8f0; stroke-opacity: 0.65; stroke-width: 0.6; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_30">
+      <g>
+       <use xlink:href="#md5322a2256" x="385.145859" y="306" style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_24">
+      <text style="font-size: 8.5px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: end; fill: #0f172a" x="378.145859" y="309.229004" transform="rotate(-0 378.145859 309.229004)">20</text>
+     </g>
+    </g>
+    <g id="ytick_8">
+     <g id="line2d_31">
+      <path d="M 385.145859 262 
+L 675.844451 262 
+" clip-path="url(#p03288f833a)" style="fill: none; stroke: #e2e8f0; stroke-opacity: 0.65; stroke-width: 0.6; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_32">
+      <g>
+       <use xlink:href="#md5322a2256" x="385.145859" y="262" style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_25">
+      <text style="font-size: 8.5px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: end; fill: #0f172a" x="378.145859" y="265.229004" transform="rotate(-0 378.145859 265.229004)">40</text>
+     </g>
+    </g>
+    <g id="ytick_9">
+     <g id="line2d_33">
+      <path d="M 385.145859 218 
+L 675.844451 218 
+" clip-path="url(#p03288f833a)" style="fill: none; stroke: #e2e8f0; stroke-opacity: 0.65; stroke-width: 0.6; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_34">
+      <g>
+       <use xlink:href="#md5322a2256" x="385.145859" y="218" style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_26">
+      <text style="font-size: 8.5px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: end; fill: #0f172a" x="378.145859" y="221.229004" transform="rotate(-0 378.145859 221.229004)">60</text>
+     </g>
+    </g>
+    <g id="ytick_10">
+     <g id="line2d_35">
+      <path d="M 385.145859 174 
+L 675.844451 174 
+" clip-path="url(#p03288f833a)" style="fill: none; stroke: #e2e8f0; stroke-opacity: 0.65; stroke-width: 0.6; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_36">
+      <g>
+       <use xlink:href="#md5322a2256" x="385.145859" y="174" style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_27">
+      <text style="font-size: 8.5px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: end; fill: #0f172a" x="378.145859" y="177.229004" transform="rotate(-0 378.145859 177.229004)">80</text>
+     </g>
+    </g>
+    <g id="ytick_11">
+     <g id="line2d_37">
+      <path d="M 385.145859 130 
+L 675.844451 130 
+" clip-path="url(#p03288f833a)" style="fill: none; stroke: #e2e8f0; stroke-opacity: 0.65; stroke-width: 0.6; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_38">
+      <g>
+       <use xlink:href="#md5322a2256" x="385.145859" y="130" style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_28">
+      <text style="font-size: 8.5px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: end; fill: #0f172a" x="378.145859" y="133.229004" transform="rotate(-0 378.145859 133.229004)">100</text>
+     </g>
+    </g>
+    <g id="ytick_12">
+     <g id="line2d_39">
+      <path d="M 385.145859 86 
+L 675.844451 86 
+" clip-path="url(#p03288f833a)" style="fill: none; stroke: #e2e8f0; stroke-opacity: 0.65; stroke-width: 0.6; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_40">
+      <g>
+       <use xlink:href="#md5322a2256" x="385.145859" y="86" style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_29">
+      <text style="font-size: 8.5px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: end; fill: #0f172a" x="378.145859" y="89.229004" transform="rotate(-0 378.145859 89.229004)">120</text>
+     </g>
+    </g>
+    <g id="text_30">
+     <text style="font-size: 9px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: middle; fill: #0f172a" x="355.759375" y="187.2" transform="rotate(-90 355.759375 187.2)">Portfolio Daily Volatility (bps)</text>
+    </g>
+   </g>
+   <g id="line2d_41">
+    <path d="M 385.145859 254.037229 
+L 675.844451 254.037229 
+" clip-path="url(#p03288f833a)" style="fill: none; stroke-dasharray: 4.625,2; stroke-dashoffset: 0; stroke: #64748b; stroke-width: 1.25"/>
+   </g>
+   <g id="line2d_42">
+    <path d="M 385.145859 284.004439 
+L 393.451533 279.789368 
+L 401.757207 278.274681 
+L 410.062881 279.69477 
+L 418.368555 278.759102 
+L 426.67423 278.972979 
+L 434.979904 275.888014 
+L 443.285578 279.54349 
+L 451.591252 277.295301 
+L 459.896926 279.904318 
+L 468.2026 279.846419 
+L 476.508274 278.832123 
+L 484.813948 279.72272 
+L 493.119622 272.854499 
+L 501.425296 251.951953 
+L 509.73097 238.253566 
+L 518.036644 220.817163 
+L 526.342318 205.366494 
+L 534.647992 194.419307 
+L 542.953666 162.744055 
+L 551.25934 160.90526 
+L 559.565015 156.739898 
+L 567.870689 167.230887 
+L 576.176363 181.484956 
+L 584.482037 194.460759 
+L 592.787711 236.384765 
+L 601.093385 257.462339 
+L 609.399059 284.774522 
+L 617.704733 278.077553 
+L 626.010407 273.706274 
+L 634.316081 273.788868 
+L 642.621755 276.230124 
+L 650.927429 280.507552 
+L 659.233103 278.864844 
+L 667.538777 282.224373 
+L 675.844451 274.265994 
+" clip-path="url(#p03288f833a)" style="fill: none; stroke-dasharray: 1.55,2.5575; stroke-dashoffset: 0; stroke: #3b6998; stroke-width: 1.55"/>
+   </g>
+   <g id="line2d_43">
+    <path d="M 385.145859 284.004439 
+L 393.451533 279.789368 
+L 401.757207 278.274681 
+L 410.062881 279.69477 
+L 418.368555 278.759102 
+L 426.67423 278.972979 
+L 434.979904 275.888014 
+L 443.285578 279.54349 
+L 451.591252 277.295301 
+L 459.896926 279.904318 
+L 468.2026 279.846419 
+L 476.508274 278.832123 
+L 484.813948 279.72272 
+L 493.119622 272.854499 
+L 501.425296 254.037229 
+L 509.73097 254.037229 
+L 518.036644 249.146546 
+L 526.342318 237.444562 
+L 534.647992 231.815151 
+L 542.953666 200.186889 
+L 551.25934 201.387322 
+L 559.565015 198.56283 
+L 567.870689 203.526173 
+L 576.176363 216.085045 
+L 584.482037 223.085425 
+L 592.787711 254.43115 
+L 601.093385 264.799231 
+L 609.399059 287.992888 
+L 617.704733 280.721182 
+L 626.010407 275.662587 
+L 634.316081 275.148025 
+L 642.621755 277.228112 
+L 650.927429 281.266762 
+L 659.233103 279.223882 
+L 667.538777 282.331297 
+L 675.844451 274.394166 
+" clip-path="url(#p03288f833a)" style="fill: none; stroke: #0d9488; stroke-width: 2.1; stroke-linecap: square"/>
+   </g>
+   <g id="line2d_44">
+    <defs>
+     <path id="m1c451584f0" d="M -3.5 3.5 
+L 3.5 -3.5 
+M -3.5 -3.5 
+L 3.5 3.5 
+" style="stroke: #dc2626; stroke-width: 2"/>
+    </defs>
+    <g clip-path="url(#p03288f833a)">
+     <use xlink:href="#m1c451584f0" x="518.036644" y="220.817163" style="fill: #dc2626; stroke: #dc2626; stroke-width: 2"/>
+     <use xlink:href="#m1c451584f0" x="526.342318" y="205.366494" style="fill: #dc2626; stroke: #dc2626; stroke-width: 2"/>
+     <use xlink:href="#m1c451584f0" x="534.647992" y="194.419307" style="fill: #dc2626; stroke: #dc2626; stroke-width: 2"/>
+     <use xlink:href="#m1c451584f0" x="542.953666" y="162.744055" style="fill: #dc2626; stroke: #dc2626; stroke-width: 2"/>
+     <use xlink:href="#m1c451584f0" x="551.25934" y="160.90526" style="fill: #dc2626; stroke: #dc2626; stroke-width: 2"/>
+     <use xlink:href="#m1c451584f0" x="559.565015" y="156.739898" style="fill: #dc2626; stroke: #dc2626; stroke-width: 2"/>
+     <use xlink:href="#m1c451584f0" x="567.870689" y="167.230887" style="fill: #dc2626; stroke: #dc2626; stroke-width: 2"/>
+     <use xlink:href="#m1c451584f0" x="576.176363" y="181.484956" style="fill: #dc2626; stroke: #dc2626; stroke-width: 2"/>
+     <use xlink:href="#m1c451584f0" x="584.482037" y="194.460759" style="fill: #dc2626; stroke: #dc2626; stroke-width: 2"/>
+    </g>
+   </g>
+   <g id="patch_8">
+    <path d="M 385.145859 306 
+L 385.145859 68.4 
+" style="fill: none; stroke: #94a3b8; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="patch_9">
+    <path d="M 385.145859 306 
+L 675.844451 306 
+" style="fill: none; stroke: #94a3b8; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="text_31">
+    <text style="font-weight: 700; font-size: 10px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: middle; fill: #0f172a" x="530.495155" y="60.4" transform="rotate(-0 530.495155 60.4)">(B) 2.5x Volatility Shock &amp; SOCP Cones</text>
+   </g>
+   <g id="legend_2">
+    <g id="patch_10">
+     <path d="M 390.605859 133.143047 
+L 527.792015 133.143047 
+Q 529.352015 133.143047 529.352015 131.583047 
+L 529.352015 73.86 
+Q 529.352015 72.3 527.792015 72.3 
+L 390.605859 72.3 
+Q 389.045859 72.3 389.045859 73.86 
+L 389.045859 131.583047 
+Q 389.045859 133.143047 390.605859 133.143047 
+z
+" style="fill: #f8fafc; opacity: 0.8; stroke: #cbd5e1; stroke-linejoin: miter"/>
+    </g>
+    <g id="patch_11">
+     <path d="M 392.165859 81.346781 
+L 407.765859 81.346781 
+L 407.765859 75.886781 
+L 392.165859 75.886781 
+z
+" style="fill: #fef3c7; opacity: 0.7; stroke: #fef3c7; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_32">
+     <text style="font-size: 7.8px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: start; fill: #0f172a" x="414.005859" y="81.346781" transform="rotate(-0 414.005859 81.346781)">2.5x Vol Shock (P15-P22)</text>
+    </g>
+    <g id="line2d_45">
+     <path d="M 392.165859 90.317391 
+L 399.965859 90.317391 
+L 407.765859 90.317391 
+" style="fill: none; stroke-dasharray: 4.625,2; stroke-dashoffset: 0; stroke: #64748b; stroke-width: 1.25"/>
+    </g>
+    <g id="text_33">
+     <text style="font-size: 7.8px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: start; fill: #0f172a" x="414.005859" y="93.047391" transform="rotate(-0 414.005859 93.047391)">Sigma Cap (43.6 bps)</text>
+    </g>
+    <g id="line2d_46">
+     <path d="M 392.165859 102.018 
+L 399.965859 102.018 
+L 407.765859 102.018 
+" style="fill: none; stroke-dasharray: 1.55,2.5575; stroke-dashoffset: 0; stroke: #3b6998; stroke-width: 1.55"/>
+    </g>
+    <g id="text_34">
+     <text style="font-size: 7.8px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: start; fill: #0f172a" x="414.005859" y="104.748" transform="rotate(-0 414.005859 104.748)">Unconstrained QP</text>
+    </g>
+    <g id="line2d_47">
+     <path d="M 392.165859 113.718609 
+L 399.965859 113.718609 
+L 407.765859 113.718609 
+" style="fill: none; stroke: #0d9488; stroke-width: 2.1; stroke-linecap: square"/>
+    </g>
+    <g id="text_35">
+     <text style="font-size: 7.8px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: start; fill: #0f172a" x="414.005859" y="116.448609" transform="rotate(-0 414.005859 116.448609)">Soft-Slack SOCP (0 crashes)</text>
+    </g>
+    <g id="line2d_48">
+     <g>
+      <use xlink:href="#m1c451584f0" x="399.965859" y="125.419219" style="fill: #dc2626; stroke: #dc2626; stroke-width: 2"/>
+     </g>
+    </g>
+    <g id="text_36">
+     <text style="font-size: 7.8px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: start; fill: #0f172a" x="414.005859" y="128.149219" transform="rotate(-0 414.005859 128.149219)">Hard SOCP Crash (9 periods)</text>
+    </g>
+   </g>
+  </g>
+  <g id="axes_3">
+   <g id="patch_12">
+    <path d="M 753.364076 306 
+L 1013.9904 306 
+L 1013.9904 68.4 
+L 753.364076 68.4 
+z
+" style="fill: #ffffff"/>
+   </g>
+   <g id="patch_13">
+    <path d="M 753.364076 79.2 
+L 796.819543 79.2 
+L 796.819543 111.109091 
+L 753.364076 111.109091 
+z
+" clip-path="url(#p919deebb80)" style="fill: #0d9488"/>
+   </g>
+   <g id="patch_14">
+    <path d="M 753.364076 140.563636 
+L 831.232244 140.563636 
+L 831.232244 172.472727 
+L 753.364076 172.472727 
+z
+" clip-path="url(#p919deebb80)" style="fill: #3b6998"/>
+   </g>
+   <g id="patch_15">
+    <path d="M 753.364076 201.927273 
+L 839.187502 201.927273 
+L 839.187502 233.836364 
+L 753.364076 233.836364 
+z
+" clip-path="url(#p919deebb80)" style="fill: #64748b"/>
+   </g>
+   <g id="patch_16">
+    <path d="M 753.364076 263.290909 
+L 853.637361 263.290909 
+L 853.637361 295.2 
+L 753.364076 295.2 
+z
+" clip-path="url(#p919deebb80)" style="fill: #64748b"/>
+   </g>
+   <g id="matplotlib.axis_5">
+    <g id="xtick_11">
+     <g id="line2d_49">
+      <path d="M 753.364076 306 
+L 753.364076 68.4 
+" clip-path="url(#p919deebb80)" style="fill: none; stroke: #e2e8f0; stroke-opacity: 0.65; stroke-width: 0.6; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_50">
+      <g>
+       <use xlink:href="#m93a023b369" x="753.364076" y="306" style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_37">
+      <text style="font-size: 8.5px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: middle; fill: #0f172a" x="753.364076" y="319.458008" transform="rotate(-0 753.364076 319.458008)">0.0</text>
+     </g>
+    </g>
+    <g id="xtick_12">
+     <g id="line2d_51">
+      <path d="M 804.55107 306 
+L 804.55107 68.4 
+" clip-path="url(#p919deebb80)" style="fill: none; stroke: #e2e8f0; stroke-opacity: 0.65; stroke-width: 0.6; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_52">
+      <g>
+       <use xlink:href="#m93a023b369" x="804.55107" y="306" style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_38">
+      <text style="font-size: 8.5px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: middle; fill: #0f172a" x="804.55107" y="319.458008" transform="rotate(-0 804.55107 319.458008)">0.2</text>
+     </g>
+    </g>
+    <g id="xtick_13">
+     <g id="line2d_53">
+      <path d="M 855.738065 306 
+L 855.738065 68.4 
+" clip-path="url(#p919deebb80)" style="fill: none; stroke: #e2e8f0; stroke-opacity: 0.65; stroke-width: 0.6; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_54">
+      <g>
+       <use xlink:href="#m93a023b369" x="855.738065" y="306" style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_39">
+      <text style="font-size: 8.5px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: middle; fill: #0f172a" x="855.738065" y="319.458008" transform="rotate(-0 855.738065 319.458008)">0.4</text>
+     </g>
+    </g>
+    <g id="xtick_14">
+     <g id="line2d_55">
+      <path d="M 906.925059 306 
+L 906.925059 68.4 
+" clip-path="url(#p919deebb80)" style="fill: none; stroke: #e2e8f0; stroke-opacity: 0.65; stroke-width: 0.6; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_56">
+      <g>
+       <use xlink:href="#m93a023b369" x="906.925059" y="306" style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_40">
+      <text style="font-size: 8.5px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: middle; fill: #0f172a" x="906.925059" y="319.458008" transform="rotate(-0 906.925059 319.458008)">0.6</text>
+     </g>
+    </g>
+    <g id="xtick_15">
+     <g id="line2d_57">
+      <path d="M 958.112054 306 
+L 958.112054 68.4 
+" clip-path="url(#p919deebb80)" style="fill: none; stroke: #e2e8f0; stroke-opacity: 0.65; stroke-width: 0.6; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_58">
+      <g>
+       <use xlink:href="#m93a023b369" x="958.112054" y="306" style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_41">
+      <text style="font-size: 8.5px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: middle; fill: #0f172a" x="958.112054" y="319.458008" transform="rotate(-0 958.112054 319.458008)">0.8</text>
+     </g>
+    </g>
+    <g id="xtick_16">
+     <g id="line2d_59">
+      <path d="M 1009.299048 306 
+L 1009.299048 68.4 
+" clip-path="url(#p919deebb80)" style="fill: none; stroke: #e2e8f0; stroke-opacity: 0.65; stroke-width: 0.6; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_60">
+      <g>
+       <use xlink:href="#m93a023b369" x="1009.299048" y="306" style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_42">
+      <text style="font-size: 8.5px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: middle; fill: #0f172a" x="1009.299048" y="319.458008" transform="rotate(-0 1009.299048 319.458008)">1.0</text>
+     </g>
+    </g>
+    <g id="text_43">
+     <text style="font-size: 9px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: middle; fill: #0f172a" x="883.677238" y="332.338594" transform="rotate(-0 883.677238 332.338594)">Median &amp; P95 Solve Latency (ms)</text>
+    </g>
+   </g>
+   <g id="matplotlib.axis_6">
+    <g id="ytick_13">
+     <g id="line2d_61">
+      <g>
+       <use xlink:href="#md5322a2256" x="753.364076" y="95.154545" style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_44">
+      <text style="font-size: 8.5px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: end; fill: #0f172a" x="746.364076" y="98.383881" transform="rotate(-0 746.364076 98.383881)">Clarabel</text>
+     </g>
+    </g>
+    <g id="ytick_14">
+     <g id="line2d_62">
+      <g>
+       <use xlink:href="#md5322a2256" x="753.364076" y="156.518182" style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_45">
+      <text style="font-size: 8.5px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: end; fill: #0f172a" x="746.364076" y="159.747186" transform="rotate(-0 746.364076 159.747186)">OSQP</text>
+     </g>
+    </g>
+    <g id="ytick_15">
+     <g id="line2d_63">
+      <g>
+       <use xlink:href="#md5322a2256" x="753.364076" y="217.881818" style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_46">
+      <text style="font-size: 8.5px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: end; fill: #0f172a" x="746.364076" y="221.110822" transform="rotate(-0 746.364076 221.110822)">CVXOPT</text>
+     </g>
+    </g>
+    <g id="ytick_16">
+     <g id="line2d_64">
+      <g>
+       <use xlink:href="#md5322a2256" x="753.364076" y="279.245455" style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_47">
+      <text style="font-size: 8.5px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: end; fill: #0f172a" x="746.364076" y="282.47479" transform="rotate(-0 746.364076 282.47479)">SciPy</text>
+     </g>
+    </g>
+   </g>
+   <g id="line2d_65">
+    <path d="M 796.819543 95.154545 
+L 811.845156 95.154545 
+" clip-path="url(#p919deebb80)" style="fill: none; stroke: #0f172a; stroke-width: 1.55; stroke-linecap: square"/>
+   </g>
+   <g id="line2d_66">
+    <path d="M 811.845156 86.563636 
+L 811.845156 103.745455 
+" clip-path="url(#p919deebb80)" style="fill: none; stroke: #0f172a; stroke-width: 1.55; stroke-linecap: square"/>
+   </g>
+   <g id="line2d_67">
+    <path d="M 831.232244 156.518182 
+L 861.733155 156.518182 
+" clip-path="url(#p919deebb80)" style="fill: none; stroke: #0f172a; stroke-width: 1.55; stroke-linecap: square"/>
+   </g>
+   <g id="line2d_68">
+    <path d="M 861.733155 147.927273 
+L 861.733155 165.109091 
+" clip-path="url(#p919deebb80)" style="fill: none; stroke: #0f172a; stroke-width: 1.55; stroke-linecap: square"/>
+   </g>
+   <g id="line2d_69">
+    <path d="M 839.187502 217.881818 
+L 860.101654 217.881818 
+" clip-path="url(#p919deebb80)" style="fill: none; stroke: #0f172a; stroke-width: 1.55; stroke-linecap: square"/>
+   </g>
+   <g id="line2d_70">
+    <path d="M 860.101654 209.290909 
+L 860.101654 226.472727 
+" clip-path="url(#p919deebb80)" style="fill: none; stroke: #0f172a; stroke-width: 1.55; stroke-linecap: square"/>
+   </g>
+   <g id="line2d_71">
+    <path d="M 853.637361 279.245455 
+L 874.585622 279.245455 
+" clip-path="url(#p919deebb80)" style="fill: none; stroke: #0f172a; stroke-width: 1.55; stroke-linecap: square"/>
+   </g>
+   <g id="line2d_72">
+    <path d="M 874.585622 270.654545 
+L 874.585622 287.836364 
+" clip-path="url(#p919deebb80)" style="fill: none; stroke: #0f172a; stroke-width: 1.55; stroke-linecap: square"/>
+   </g>
+   <g id="patch_17">
+    <path d="M 753.364076 306 
+L 753.364076 68.4 
+" style="fill: none; stroke: #94a3b8; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="patch_18">
+    <path d="M 753.364076 306 
+L 1013.9904 306 
+" style="fill: none; stroke: #94a3b8; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="text_48">
+    <text style="font-size: 8px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: start; fill: #0f172a" x="822.270209" y="97.232983" transform="rotate(-0 822.270209 97.232983)">0.17 ms (12.6 dig.)</text>
+   </g>
+   <g id="text_49">
+    <text style="font-size: 8px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: start; fill: #0f172a" x="872.158208" y="158.596619" transform="rotate(-0 872.158208 158.596619)">0.30 ms (12.6 dig.)</text>
+   </g>
+   <g id="text_50">
+    <text style="font-size: 8px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: start; fill: #0f172a" x="870.526707" y="219.960256" transform="rotate(-0 870.526707 219.960256)">0.34 ms (Ref.)</text>
+   </g>
+   <g id="text_51">
+    <text style="font-size: 8px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: start; fill: #0f172a" x="885.010675" y="281.323892" transform="rotate(-0 885.010675 281.323892)">0.39 ms (7.9 dig.)</text>
+   </g>
+   <g id="text_52">
+    <text style="font-weight: 700; font-size: 10px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: middle; fill: #0f172a" x="883.677238" y="60.4" transform="rotate(-0 883.677238 60.4)">(C) 4-Solver QP Speed &amp; Agreement</text>
+   </g>
+  </g>
+  <g id="text_53">
+   <text style="font-weight: 700; font-size: 12px; font-family: 'Inter', '-apple-system', 'BlinkMacSystemFont', 'DejaVu Sans', 'Arial', sans-serif; text-anchor: middle; fill: #0f172a" x="518.4" y="28.918125" transform="rotate(-0 518.4 28.918125)">Microstructure T+1 Attenuation, 2.5x Volatility Crisis Resilience, and 4-Solver Optimality Parity</text>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="pf6755b75e5">
+   <rect x="57.024" y="68.4" width="250.602235" height="237.6"/>
+  </clipPath>
+  <clipPath id="p03288f833a">
+   <rect x="385.145859" y="68.4" width="290.698592" height="237.6"/>
+  </clipPath>
+  <clipPath id="p919deebb80">
+   <rect x="753.364076" y="68.4" width="260.626324" height="237.6"/>
+  </clipPath>
+ </defs>
+</svg>

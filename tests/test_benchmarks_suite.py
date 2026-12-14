@@ -2,13 +2,30 @@
 
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 from pathlib import Path
 
+import matplotlib.pyplot as plt
 import numpy as np
+import pytest
+from matplotlib.figure import Figure
 
 import benchmarks
+from benchmarks.figures_catalog import FIGURE_FILENAMES
+from benchmarks.markdown_report import (
+    FullBenchmarkBundle,
+    check_benchmarks_markdown_sync,
+    format_benchmarks_markdown,
+)
+from benchmarks.plotting_style_and_qa import (
+    apply_institutional_rcparams,
+    assert_zero_visual_overlaps,
+    export_deterministic_svg,
+    style_figure_and_axes,
+)
+from benchmarks.run_suite import execute_benchmark_suite, main
 from benchmarks.studies_ablation_and_collinearity import (
     DURATION_PROXY_YEARS,
     DURATION_TRUE_YEARS,
@@ -372,5 +389,144 @@ def test_study6_four_solver_parity_and_positive_scaling_grid() -> None:
         "run_break_detector_study",
         "run_socp_crisis_study",
         "run_solver_parity_and_scaling_study",
+    ):
+        assert exported in benchmarks.__all__
+
+
+def test_zero_overlap_auditor_rejects_colliding_labels_and_out_of_canvas_text() -> None:
+    pytest.importorskip("matplotlib")
+    apply_institutional_rcparams()
+
+    fig_collide, ax_collide = plt.subplots(figsize=(6.0, 4.0))
+    style_figure_and_axes(fig_collide, (ax_collide,))
+    ax_collide.plot([0.0, 1.0], [0.0, 1.0])
+    ax_collide.text(0.5, 0.5, "Alpha Colliding Text", fontsize=11)
+    ax_collide.text(0.505, 0.505, "Beta Colliding Text", fontsize=11)
+    with pytest.raises(AssertionError, match="Alpha Colliding Text"):
+        assert_zero_visual_overlaps(fig_collide)
+    plt.close(fig_collide)
+
+    fig_oob, ax_oob = plt.subplots(figsize=(6.0, 4.0))
+    style_figure_and_axes(fig_oob, (ax_oob,))
+    ax_oob.plot([0.0, 1.0], [0.0, 1.0])
+    fig_oob.text(1.08, 0.5, "Overflow Outside Canvas", fontsize=11)
+    with pytest.raises(AssertionError, match="Overflow Outside Canvas"):
+        assert_zero_visual_overlaps(fig_oob)
+    plt.close(fig_oob)
+
+    fig_ok, ax_ok = plt.subplots(figsize=(6.5, 4.2))
+    style_figure_and_axes(fig_ok, (ax_ok,))
+    ax_ok.plot([0.0, 1.0], [0.2, 0.8], label="Clean Trajectory")
+    ax_ok.set_title("Clean Non-Overlapping Diagnostic")
+    ax_ok.set_xlabel("Period Index")
+    ax_ok.set_ylabel("Weight Share (%)")
+    ax_ok.text(0.18, 0.72, "Upper Left Note", fontsize=9)
+    ax_ok.text(0.58, 0.25, "Lower Right Note", fontsize=9)
+    ax_ok.legend(loc="upper right")
+    fig_ok.subplots_adjust(left=0.14, right=0.95, bottom=0.16, top=0.88)
+    assert_zero_visual_overlaps(fig_ok)
+    plt.close(fig_ok)
+
+
+def test_svg_export_is_byte_identical_and_strips_dc_date(tmp_path: Path) -> None:
+    pytest.importorskip("matplotlib")
+    apply_institutional_rcparams()
+
+    def _build_probe_fig() -> Figure:
+        fig, ax = plt.subplots(figsize=(6.0, 3.8))
+        style_figure_and_axes(fig, (ax,))
+        ax.plot([1.0, 2.0, 3.0], [2.5, 4.0, 3.2], color="#0D9488", linewidth=2.0, label="Estimator")
+        ax.set_title("Deterministic Vector SVG Probe")
+        ax.set_xlabel("Step")
+        ax.set_ylabel("Error (pp)")
+        ax.legend(loc="upper right")
+        fig.subplots_adjust(left=0.14, right=0.95, bottom=0.18, top=0.86)
+        return fig
+
+    fig_a = _build_probe_fig()
+    svg_a = export_deterministic_svg(fig_a, tmp_path / "probe_a.svg", png_preview_path=tmp_path / "probe_a.png")
+    plt.close(fig_a)
+
+    fig_b = _build_probe_fig()
+    svg_b = export_deterministic_svg(fig_b, tmp_path / "probe_b.svg")
+    plt.close(fig_b)
+
+    assert svg_a.read_bytes() == svg_b.read_bytes()
+    svg_text = svg_a.read_text(encoding="utf-8")
+    assert "dc:date" not in svg_text
+    assert "image/png;base64" not in svg_text
+    assert "$" not in svg_text
+    assert "#ffffff" in svg_text.lower()
+    assert (tmp_path / "probe_a.png").is_file()
+    assert (tmp_path / "probe_a.png").stat().st_size > 1000
+
+
+def test_run_suite_quick_end_to_end_and_check_sync(tmp_path: Path) -> None:
+    pytest.importorskip("matplotlib")
+    expected_svgs = (
+        "fig1_portfolio_share_vs_naive.svg",
+        "fig2_collinearity_and_error_correlations.svg",
+        "fig3_microstructure_crisis_and_solvers.svg",
+        "fig4_multiseed_ablation_and_kappa_sweep.svg",
+        "fig5_lm_hac_breaks_and_scaling.svg",
+    )
+    assert expected_svgs == FIGURE_FILENAMES
+
+    preview_dir = tmp_path / "png_previews"
+    rc_write = main(["--mode", "quick", "--output-dir", str(tmp_path), "--png-preview-dir", str(preview_dir)])
+    assert rc_write == 0
+
+    md_path = tmp_path / "BENCHMARKS.md"
+    assert md_path.is_file()
+    md_text = md_path.read_text(encoding="utf-8")
+    assert "assets/fig4_multiseed_ablation_and_kappa_sweep.svg" in md_text
+    assert "assets/fig5_lm_hac_breaks_and_scaling.svg" in md_text
+    assert "Falsified Heuristics & Negative Controls" in md_text
+
+    for svg_name in expected_svgs:
+        svg_path = tmp_path / "assets" / svg_name
+        assert svg_path.is_file(), f"Missing SVG figure: {svg_path}"
+        assert svg_path.stat().st_size > 5_000
+        svg_txt = svg_path.read_text(encoding="utf-8")
+        assert "dc:date" not in svg_txt
+        assert "image/png;base64" not in svg_txt
+        assert "$" not in svg_txt
+        png_path = preview_dir / svg_name.replace(".svg", ".png")
+        assert png_path.is_file(), f"Missing PNG preview: {png_path}"
+
+    rc_check = main(["--mode", "quick", "--output-dir", str(tmp_path), "--check"])
+    assert rc_check == 0
+
+    fresh_bundle = execute_benchmark_suite(mode="quick")
+    assert isinstance(fresh_bundle, FullBenchmarkBundle)
+    assert check_benchmarks_markdown_sync(md_text, fresh_bundle) == []
+    assert check_benchmarks_markdown_sync(format_benchmarks_markdown(fresh_bundle), fresh_bundle) == []
+
+    # Mutating a Clarabel QP latency cell to another positive finite value must still pass sync check
+    clarabel_qp_line_re = re.compile(r"(\| QP \| Clarabel \| )\d+\.\d+( \| )\d+\.\d+( \|)")
+    assert clarabel_qp_line_re.search(md_text) is not None
+    md_drifted_clock = clarabel_qp_line_re.sub(r"\g<1>0.913\g<2>1.427\g<3>", md_text, count=1)
+    assert md_drifted_clock != md_text
+    assert check_benchmarks_markdown_sync(md_drifted_clock, fresh_bundle) == []
+
+    # Non-positive latency cell must fail sync check
+    md_zero_clock = clarabel_qp_line_re.sub(r"\g<1>0.000\g<2>1.427\g<3>", md_text, count=1)
+    assert check_benchmarks_markdown_sync(md_zero_clock, fresh_bundle) != []
+
+    # Mutating a deterministic econometric metric must fail --check
+    md_tampered = md_text.replace("10.02", "19.99", 1)
+    assert md_tampered != md_text
+    assert check_benchmarks_markdown_sync(md_tampered, fresh_bundle) != []
+    md_path.write_text(md_tampered, encoding="utf-8")
+    rc_tampered = main(["--mode", "quick", "--output-dir", str(tmp_path), "--check"])
+    assert rc_tampered == 1
+
+    for exported in (
+        "FullBenchmarkBundle",
+        "assert_zero_visual_overlaps",
+        "check_benchmarks_markdown_sync",
+        "export_deterministic_svg",
+        "format_benchmarks_markdown",
+        "render_all_benchmark_figures",
     ):
         assert exported in benchmarks.__all__

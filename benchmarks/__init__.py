@@ -2,6 +2,22 @@
 
 from __future__ import annotations
 
+from benchmarks.figures_catalog import (
+    DETERMINISTIC_SVG_FILENAMES,
+    FIGURE_FILENAMES,
+    render_all_benchmark_figures,
+)
+from benchmarks.markdown_report import (
+    FullBenchmarkBundle,
+    check_benchmarks_markdown_sync,
+    format_benchmarks_markdown,
+)
+from benchmarks.plotting_style_and_qa import (
+    apply_institutional_rcparams,
+    assert_zero_visual_overlaps,
+    export_deterministic_svg,
+    style_figure_and_axes,
+)
 from benchmarks.studies_ablation_and_collinearity import (
     DURATION_PROXY_YEARS,
     DURATION_TRUE_YEARS,
@@ -55,8 +71,10 @@ __all__ = [
     "CRISIS_SHORT_RATE_CAP",
     "CRISIS_START_EVAL_PERIOD",
     "CRISIS_VOL_MULTIPLIER",
+    "DETERMINISTIC_SVG_FILENAMES",
     "DURATION_PROXY_YEARS",
     "DURATION_TRUE_YEARS",
+    "FIGURE_FILENAMES",
     "SCALING_K_GRID",
     "SCALING_W_GRID",
     "SOFT_SLACK_PENALTY",
@@ -66,6 +84,7 @@ __all__ = [
     "BreakDetectorRow",
     "BreakPowerStudyResult",
     "CollinearityStudyResult",
+    "FullBenchmarkBundle",
     "KappaSweepRow",
     "KishStackingComparison",
     "LatencyGridCell",
@@ -76,14 +95,21 @@ __all__ = [
     "StalePricingRow",
     "ZeroOverlayClampResult",
     "ZeroOverlayClampRow",
+    "apply_institutional_rcparams",
+    "assert_zero_visual_overlaps",
     "build_lagged_duration_prior_adapter",
     "calibrate_causal_warm_start_sig_eps",
+    "check_benchmarks_markdown_sync",
+    "export_deterministic_svg",
+    "format_benchmarks_markdown",
     "generate_collinearity_scaled_fund",
     "invert_with_lagged_duration_prior",
+    "render_all_benchmark_figures",
     "run_ablation_study",
     "run_break_detector_study",
     "run_collinearity_and_overlay_study",
     "run_microstructure_and_kish_study",
     "run_socp_crisis_study",
     "run_solver_parity_and_scaling_study",
+    "style_figure_and_axes",
 ]
