@@ -40,8 +40,10 @@ def _as_readonly(arr: FloatArray) -> FloatArray:
     return view
 
 
-def _opt_scalar(val: float | None, name: str, low: float = 0.0, *, strict: bool = False) -> float | None:
-    return None if val is None else _require_scalar(val, name, low, strict=strict)
+def _opt_scalar(
+    val: float | None, name: str, low: float = 0.0, high: float | None = None, *, strict: bool = False
+) -> float | None:
+    return None if val is None else _require_scalar(val, name, low, high, strict=strict)
 
 
 def _require_text(value: str, name: str) -> str:
@@ -410,6 +412,7 @@ class RollingStepSpec:
     sample_w: FloatArray | None = None
     constraints: LinearConstraints | None = None
     lam_turn: float | None = None
+    penalty_blend_eta: float | None = None
     w_prior: FloatArray | None = None
     gamma_prior: float | None = None
     turn_diag_weights: FloatArray | None = None
@@ -424,6 +427,9 @@ class RollingStepSpec:
         eff_n = _opt_scalar(self.effective_sample_size, "effective_sample_size", strict=True)
         recomp = _require_bool(self.recompute_auto_huber_delta, "recompute_auto_huber_delta")
         object.__setattr__(self, "lam_turn", _opt_scalar(self.lam_turn, "lam_turn"))
+        object.__setattr__(
+            self, "penalty_blend_eta", _opt_scalar(self.penalty_blend_eta, "penalty_blend_eta", 0.0, 1.0)
+        )
         object.__setattr__(self, "gamma_prior", _opt_scalar(self.gamma_prior, "gamma_prior"))
         object.__setattr__(self, "effective_sample_size", eff_n)
         object.__setattr__(self, "recompute_auto_huber_delta", recomp)

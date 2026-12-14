@@ -9,21 +9,21 @@ from dataclasses import dataclass
 from typing import Final
 
 import numpy as np
-from numpy.typing import NDArray
 
 from portfolio_inversion import (
+    NORMAL_CONSISTENT_MAD_FACTOR,
+    DynamicAdaptationConfig,
     FloatArray,
     GaussianLinearPrior,
-    IntArray,
     LinearConstraints,
     PenaltyMetric,
     RollingResult,
     RollingStepContext,
-    RollingStepSpec,
     StepAdapter,
     SyntheticFundDataset,
     SyntheticMarketConfig,
     WindowLossName,
+    build_dynamic_step_adapter,
     build_multiday_block_samples,
     build_qp_matrices,
     evaluate_weight_recovery,
@@ -31,9 +31,36 @@ from portfolio_inversion import (
     invert_rolling,
     solve_qp_clarabel,
 )
+from portfolio_inversion.synthetic import (
+    _ALL_ASSET_NAMES,
+    _BPS_SCALE,
+    _DAILY_DRIFT,
+    _FACTOR_LOADINGS,
+    _FACTOR_VOLS,
+    _N_BASIS,
+    _N_FACTORS,
+    _N_FUNDED,
+    _OUTLIER_MAGNITUDE_HIGH,
+    _OUTLIER_MAGNITUDE_LOW,
+    _OVERLAY_COL,
+    _REFERENCE_MAX_OVERLAY_WEIGHT,
+    _RET_FLOOR,
+    _STALE_COLS,
+    _build_structural_constraints,
+    _simulate_targets_and_drift,
+)
+from portfolio_inversion.synthetic import _SPECIFIC_VOLS as _BASE_SPECIFIC_VOLS
+from portfolio_inversion.synthetic import _STD_FLOOR as _BASIS_STD_FLOOR
+from portfolio_inversion.synthetic import _sample_shocks as _sample_student_or_gaussian
 
 DURATION_TRUE_YEARS: Final[tuple[float, ...]] = (0.25, 4.5, 11.5, 8.5, 5.5, 0.0, 0.0)
 DURATION_PROXY_YEARS: Final[tuple[float, ...]] = (0.30, 4.3, 11.2, 8.7, 5.3, 0.0, 0.0)
+DURATION_OBS_NOISE_YEARS: Final[float] = 0.08
+# Portfolio-level coupon-sleeve duration contribution uncertainty (in years) for the linearized prior
+# ((d_proxy - D_tilde_bond) * 1_C)^T w ~ N(0, sigma^2), capturing reporting lag, intra-period drift,
+# and proxy-vs-true node duration mismatch scaled by the coupon-bearing bond sleeve share.
+DURATION_PRIOR_SIGMA_YEARS: Final[float] = 0.42
+DURATION_REPORT_LAG_PERIODS: Final[int] = 2
 
 DEFAULT_ABLATION_SEEDS: Final[int] = 50
 DEFAULT_COLLINEARITY_SEEDS: Final[int] = 20
@@ -42,10 +69,8 @@ DEFAULT_BASE_SEED: Final[int] = 2026
 KAPPA_SWEEP_SPECIFIC_VOL_SCALES: Final[tuple[float, ...]] = (5.5, 2.2, 1.0, 0.48, 0.24)
 
 _PCT_SCALE: Final[float] = 100.0
-_BPS_SCALE: Final[float] = 1e-4
 _SIG_EPS_FLOOR: Final[float] = 1e-6
 _STD_FLOOR: Final[float] = 1e-12
-_BASIS_STD_FLOOR: Final[float] = 1e-8
 _PRIMAL_FEASIBILITY_TOL: Final[float] = 1e-9
 
 _ROLLING_WINDOW_DAYS: Final[int] = 126
@@ -56,13 +81,12 @@ _COLD_START_DAYS: Final[int] = 0
 _SINGLE_DAY_BLOCK: Final[int] = 1
 _TWO_DAY_BLOCK: Final[int] = 2
 _ISOTROPIC_LAM_TURN: Final[float] = 0.25
-_COV_BLEND_LAM_TURN: Final[float] = 1.0
+_NEG_CTRL_LAM_TURN: Final[float] = 1.0
 _ZERO_TURNOVER: Final[float] = 0.0
 _PURE_COV_ETA: Final[float] = 0.0
 
-_DURATION_OBS_NOISE_YEARS: Final[float] = 0.20
-_DURATION_PRIOR_SIGMA_YEARS: Final[float] = 0.35
-_DURATION_REPORT_LAG_PERIODS: Final[int] = 2
+_DURATION_BREAK_SIGMA_MULT: Final[float] = 5.0
+_COUPON_SLEEVE_WEIGHT_FLOOR: Final[float] = 1e-8
 _OBS_DURATION_SEED_OFFSET: Final[int] = 10_000
 
 _QUANTILE_P10: Final[float] = 10.0
@@ -71,67 +95,10 @@ _QUANTILE_P90: Final[float] = 90.0
 
 _CURVE_NODE_COLS: Final[tuple[int, ...]] = (1, 2, 3, 4)
 _FIXED_INCOME_COUNT: Final[int] = 5
-_FUNDED_COUNT: Final[int] = 6
-_OVERLAY_COL: Final[int] = 6
-_OPEN_OVERLAY_CAP: Final[float] = 0.15
+_FUNDED_COUNT: Final[int] = _N_FUNDED
+_OPEN_OVERLAY_CAP: Final[float] = _REFERENCE_MAX_OVERLAY_WEIGHT
 _ZERO_OVERLAY_CAP: Final[float] = 0.0
 _MAX_BENCHMARK_WORKERS: Final[int] = 6
-
-# Non-circular multi-factor parameters aligned with portfolio_inversion.synthetic for specific-vol scaling
-_FUNDED_ASSET_NAMES: Final[tuple[str, ...]] = (
-    "short_rate",
-    "govt_mid",
-    "govt_long",
-    "linker_long",
-    "corp_credit",
-    "global_equity",
-)
-_ALL_ASSET_NAMES: Final[tuple[str, ...]] = (*_FUNDED_ASSET_NAMES, "fx_forward_overlay")
-_N_FACTORS: Final[int] = 5
-_N_BASIS: Final[int] = 3
-_EQUITY_COL: Final[int] = 5
-_STALE_COLS: Final[tuple[int, ...]] = (2, 3, 4)
-_MIN_STUDENT_DF: Final[float] = 2.0
-_GROSS_FLOOR: Final[float] = 1e-6
-_RET_FLOOR: Final[float] = -0.25
-_TARGET_CAP_BUFFER_RATIO: Final[float] = 0.80
-_TARGET_WEIGHT_JITTER_STD: Final[float] = 0.0025
-_RAW_FUNDED_WEIGHT_MIN: Final[float] = 0.02
-_RAW_FUNDED_WEIGHT_MAX: Final[float] = 0.85
-_OVERLAY_MEAN_PRE_SHIFT: Final[float] = 0.025
-_OVERLAY_MEAN_POST_SHIFT: Final[float] = -0.020
-_OVERLAY_CYCLE_AMP: Final[float] = 0.012
-_OVERLAY_CYCLE_FREQ: Final[float] = 0.30
-_OVERLAY_JITTER_STD: Final[float] = 0.002
-_OUTLIER_MAGNITUDE_LOW: Final[float] = 0.9
-_OUTLIER_MAGNITUDE_HIGH: Final[float] = 1.4
-
-_FACTOR_VOLS: Final[FloatArray] = np.array([0.0042, 0.0022, 0.0018, 0.0105, 0.0060], dtype=np.float64)
-_FACTOR_LOADINGS: Final[FloatArray] = np.array(
-    [
-        [0.04, -0.02, 0.00, 0.00, 0.00],
-        [0.75, -0.38, 0.00, 0.00, 0.00],
-        [1.35, 0.32, 0.00, 0.00, 0.00],
-        [1.15, 0.22, 0.38, 0.02, 0.00],
-        [0.90, 0.08, 0.85, 0.10, 0.00],
-        [-0.10, 0.05, 0.20, 1.00, 0.10],
-        [0.05, 0.00, 0.15, -0.20, 1.00],
-    ],
-    dtype=np.float64,
-)
-_BASE_SPECIFIC_VOLS: Final[FloatArray] = np.array(
-    [0.00016, 0.00050, 0.00060, 0.00070, 0.00075, 0.00180, 0.00120],
-    dtype=np.float64,
-)
-_DAILY_DRIFT: Final[FloatArray] = np.array(
-    [0.00016, 0.00020, 0.00024, 0.00023, 0.00026, 0.00038, 0.00004],
-    dtype=np.float64,
-)
-_BASE_WEIGHTS_PRE_SHIFT: Final[FloatArray] = np.array([0.14, 0.22, 0.22, 0.14, 0.10, 0.18], dtype=np.float64)
-_BASE_WEIGHTS_POST_SHIFT: Final[FloatArray] = np.array([0.16, 0.21, 0.16, 0.14, 0.10, 0.23], dtype=np.float64)
-_CYCLE_AMP: Final[FloatArray] = np.array([-0.018, 0.015, 0.018, -0.012, 0.010, -0.014], dtype=np.float64)
-_CYCLE_FREQ: Final[FloatArray] = np.array([0.28, 0.24, 0.22, 0.20, 0.31, 0.25], dtype=np.float64)
-_CYCLE_PHASE: Final[FloatArray] = np.array([0.0, 0.5 * np.pi, 0.4, 0.5 * np.pi, 0.0, 0.0], dtype=np.float64)
 
 
 @dataclass(frozen=True, slots=True)
@@ -236,6 +203,8 @@ class _EstimatorSpec:
     penalty_blend_eta: float | None
     block_days: int
     preserve_unblocked_kish: bool
+    use_dynamic_cv: bool
+    enable_break_gate: bool
     use_duration_prior: bool
 
 
@@ -285,8 +254,45 @@ def calibrate_causal_warm_start_sig_eps(
     w_ws = solve_qp_clarabel(p_ws, q_ws, constraints)
     residuals = y_fit - x_fit @ w_ws
     mad_decimal = float(np.median(np.abs(residuals - float(np.median(residuals)))))
-    overlap_adj = float(np.sqrt(float(block_days)))
-    return float(max(mad_decimal / overlap_adj, _SIG_EPS_FLOOR))
+    return float(max(NORMAL_CONSISTENT_MAD_FACTOR * mad_decimal, _SIG_EPS_FLOOR))
+
+
+def build_coupon_sleeve_mask(n_assets: int) -> FloatArray:
+    """Return binary indicator mask selecting the 4 coupon-bearing yield-curve nodes."""
+    mask = np.zeros(n_assets, dtype=np.float64)
+    for col_idx in _CURVE_NODE_COLS:
+        if col_idx < n_assets:
+            mask[col_idx] = 1.0
+    return mask
+
+
+def build_coupon_sleeve_duration_prior(
+    w_lagged: FloatArray,
+    obs_noise_years: float,
+    *,
+    d_true: FloatArray,
+    d_proxy: FloatArray,
+    coupon_mask: FloatArray,
+    sig_eps: float,
+    is_break_regime: bool,
+) -> GaussianLinearPrior:
+    """Build a linearized Gaussian prior from a lagged noisy coupon-sleeve modified duration report.
+
+    ``DURATION_PRIOR_SIGMA_YEARS`` specifies portfolio-level coupon-sleeve duration contribution
+    uncertainty (in years) on the linearized functional ``((d_proxy - D_tilde_bond) * 1_C)^T w``.
+    """
+    coupon_weights = w_lagged * coupon_mask
+    coupon_share = max(float(np.sum(coupon_weights)), _COUPON_SLEEVE_WEIGHT_FLOOR)
+    reported_sleeve_duration = float((coupon_weights @ d_true) / coupon_share + obs_noise_years)
+    linearized_vec = (d_proxy - reported_sleeve_duration) * coupon_mask
+    eff_sigma = DURATION_PRIOR_SIGMA_YEARS * (_DURATION_BREAK_SIGMA_MULT if is_break_regime else 1.0)
+    return GaussianLinearPrior(
+        name="duration_years",
+        a_vec=linearized_vec,
+        target=0.0,
+        sigma=eff_sigma,
+        sig_eps=sig_eps,
+    )
 
 
 def build_lagged_duration_prior_adapter(
@@ -295,41 +301,45 @@ def build_lagged_duration_prior_adapter(
     obs_seed_offset: int = _OBS_DURATION_SEED_OFFSET,
     block_days: int = _TWO_DAY_BLOCK,
 ) -> StepAdapter:
-    """Build a strictly causal ``StepAdapter`` injecting a 2-period-lagged noisy aggregate duration prior."""
+    """Build a strictly causal dynamic ``StepAdapter`` injecting a 2-period-lagged coupon-sleeve duration prior."""
     n_assets = dataset.constraints.n_assets
     d_true = np.asarray(DURATION_TRUE_YEARS[:n_assets], dtype=np.float64)
     d_proxy = np.asarray(DURATION_PROXY_YEARS[:n_assets], dtype=np.float64)
+    coupon_mask = build_coupon_sleeve_mask(n_assets)
     rng_obs = np.random.default_rng(dataset.config.seed + obs_seed_offset)
-    obs_noise = rng_obs.normal(0.0, _DURATION_OBS_NOISE_YEARS, size=len(dataset.w_true_periods))
-    reported_durations = np.asarray(dataset.w_true_periods @ d_true + obs_noise, dtype=np.float64)
-    first_end = (
-        int(dataset.period_starts[dataset.eval_start_period])
-        if dataset.eval_start_period > 0
-        else int(dataset.period_ends[0])
+    obs_noise = rng_obs.normal(0.0, DURATION_OBS_NOISE_YEARS, size=len(dataset.period_ends))
+    dynamic_cfg = DynamicAdaptationConfig(
+        window_days=_ROLLING_WINDOW_DAYS,
+        halflife_days=_ROLLING_HALFLIFE_DAYS,
+        block_days=block_days,
     )
-    cached_sig_eps: list[float] = []
 
-    def _adapter(ctx: RollingStepContext) -> RollingStepSpec:
-        if not cached_sig_eps:
-            sig_val = calibrate_causal_warm_start_sig_eps(
-                ctx.X_history,
-                ctx.y_history,
-                dataset.constraints,
-                first_end=first_end,
-                block_days=block_days,
-            )
-            cached_sig_eps.append(sig_val)
-        lag_period = max(0, ctx.step_index - _DURATION_REPORT_LAG_PERIODS)
-        prior = GaussianLinearPrior(
-            name="duration_years",
-            a_vec=d_proxy,
-            target=float(reported_durations[lag_period]),
-            sigma=_DURATION_PRIOR_SIGMA_YEARS,
-            sig_eps=cached_sig_eps[0],
+    def _prior_builder(
+        ctx: RollingStepContext,
+        sig_eps_t: float,
+        is_break_regime: bool,
+    ) -> tuple[GaussianLinearPrior, ...]:
+        if ctx.step_index < DURATION_REPORT_LAG_PERIODS:
+            return ()
+        lag_period = ctx.step_index - DURATION_REPORT_LAG_PERIODS
+        prior = build_coupon_sleeve_duration_prior(
+            dataset.w_true_periods[lag_period],
+            float(obs_noise[lag_period]),
+            d_true=d_true,
+            d_proxy=d_proxy,
+            coupon_mask=coupon_mask,
+            sig_eps=sig_eps_t,
+            is_break_regime=is_break_regime,
         )
-        return RollingStepSpec(gaussian_priors=(prior,))
+        return (prior,)
 
-    return _adapter
+    return build_dynamic_step_adapter(
+        dataset.constraints,
+        period_starts=dataset.period_starts,
+        period_ends=dataset.period_ends,
+        config=dynamic_cfg,
+        prior_builder=_prior_builder,
+    )
 
 
 def invert_with_lagged_duration_prior(
@@ -354,7 +364,7 @@ def invert_with_lagged_duration_prior(
         halflife_days=_ROLLING_HALFLIFE_DAYS,
         warm_start_days=_WARM_START_DAYS,
         loss="huber",
-        lam_turn=_COV_BLEND_LAM_TURN,
+        lam_turn=_ZERO_TURNOVER,
         penalty_metric="cov_blend",
         block_days=_TWO_DAY_BLOCK,
         preserve_unblocked_kish=True,
@@ -376,6 +386,8 @@ def _build_ablation_specs(days_per_period: int) -> tuple[_EstimatorSpec, ...]:
             penalty_blend_eta=None,
             block_days=_SINGLE_DAY_BLOCK,
             preserve_unblocked_kish=False,
+            use_dynamic_cv=False,
+            enable_break_gate=False,
             use_duration_prior=False,
         ),
         _EstimatorSpec(
@@ -385,11 +397,13 @@ def _build_ablation_specs(days_per_period: int) -> tuple[_EstimatorSpec, ...]:
             halflife_days=_ROLLING_HALFLIFE_DAYS,
             warm_start_days=_COLD_START_DAYS,
             loss="l2",
-            lam_turn=_COV_BLEND_LAM_TURN,
+            lam_turn=_NEG_CTRL_LAM_TURN,
             penalty_metric="cov_blend",
             penalty_blend_eta=None,
             block_days=_SINGLE_DAY_BLOCK,
             preserve_unblocked_kish=False,
+            use_dynamic_cv=False,
+            enable_break_gate=False,
             use_duration_prior=False,
         ),
         _EstimatorSpec(
@@ -399,11 +413,13 @@ def _build_ablation_specs(days_per_period: int) -> tuple[_EstimatorSpec, ...]:
             halflife_days=_ROLLING_HALFLIFE_DAYS,
             warm_start_days=_WARM_START_DAYS,
             loss="l2",
-            lam_turn=_COV_BLEND_LAM_TURN,
+            lam_turn=_NEG_CTRL_LAM_TURN,
             penalty_metric="cov_blend",
             penalty_blend_eta=_PURE_COV_ETA,
             block_days=_SINGLE_DAY_BLOCK,
             preserve_unblocked_kish=False,
+            use_dynamic_cv=False,
+            enable_break_gate=False,
             use_duration_prior=False,
         ),
         _EstimatorSpec(
@@ -418,6 +434,8 @@ def _build_ablation_specs(days_per_period: int) -> tuple[_EstimatorSpec, ...]:
             penalty_blend_eta=None,
             block_days=_SINGLE_DAY_BLOCK,
             preserve_unblocked_kish=False,
+            use_dynamic_cv=False,
+            enable_break_gate=False,
             use_duration_prior=False,
         ),
         _EstimatorSpec(
@@ -432,6 +450,8 @@ def _build_ablation_specs(days_per_period: int) -> tuple[_EstimatorSpec, ...]:
             penalty_blend_eta=None,
             block_days=_SINGLE_DAY_BLOCK,
             preserve_unblocked_kish=False,
+            use_dynamic_cv=False,
+            enable_break_gate=False,
             use_duration_prior=False,
         ),
         _EstimatorSpec(
@@ -441,11 +461,13 @@ def _build_ablation_specs(days_per_period: int) -> tuple[_EstimatorSpec, ...]:
             halflife_days=_ROLLING_HALFLIFE_DAYS,
             warm_start_days=_WARM_START_DAYS,
             loss="l2",
-            lam_turn=_COV_BLEND_LAM_TURN,
+            lam_turn=_ZERO_TURNOVER,
             penalty_metric="cov_blend",
             penalty_blend_eta=None,
             block_days=_SINGLE_DAY_BLOCK,
             preserve_unblocked_kish=False,
+            use_dynamic_cv=True,
+            enable_break_gate=False,
             use_duration_prior=False,
         ),
         _EstimatorSpec(
@@ -455,11 +477,13 @@ def _build_ablation_specs(days_per_period: int) -> tuple[_EstimatorSpec, ...]:
             halflife_days=_ROLLING_HALFLIFE_DAYS,
             warm_start_days=_WARM_START_DAYS,
             loss="huber",
-            lam_turn=_COV_BLEND_LAM_TURN,
+            lam_turn=_ZERO_TURNOVER,
             penalty_metric="cov_blend",
             penalty_blend_eta=None,
             block_days=_SINGLE_DAY_BLOCK,
             preserve_unblocked_kish=False,
+            use_dynamic_cv=True,
+            enable_break_gate=True,
             use_duration_prior=False,
         ),
         _EstimatorSpec(
@@ -469,11 +493,13 @@ def _build_ablation_specs(days_per_period: int) -> tuple[_EstimatorSpec, ...]:
             halflife_days=_ROLLING_HALFLIFE_DAYS,
             warm_start_days=_WARM_START_DAYS,
             loss="huber",
-            lam_turn=_COV_BLEND_LAM_TURN,
+            lam_turn=_ZERO_TURNOVER,
             penalty_metric="cov_blend",
             penalty_blend_eta=None,
             block_days=_TWO_DAY_BLOCK,
             preserve_unblocked_kish=True,
+            use_dynamic_cv=True,
+            enable_break_gate=True,
             use_duration_prior=False,
         ),
         _EstimatorSpec(
@@ -483,20 +509,35 @@ def _build_ablation_specs(days_per_period: int) -> tuple[_EstimatorSpec, ...]:
             halflife_days=_ROLLING_HALFLIFE_DAYS,
             warm_start_days=_WARM_START_DAYS,
             loss="huber",
-            lam_turn=_COV_BLEND_LAM_TURN,
+            lam_turn=_ZERO_TURNOVER,
             penalty_metric="cov_blend",
             penalty_blend_eta=None,
             block_days=_TWO_DAY_BLOCK,
             preserve_unblocked_kish=True,
+            use_dynamic_cv=True,
+            enable_break_gate=True,
             use_duration_prior=True,
         ),
     )
 
 
 def _run_estimator_spec(dataset: SyntheticFundDataset, spec: _EstimatorSpec) -> RollingResult:
-    adapter = (
-        build_lagged_duration_prior_adapter(dataset, block_days=spec.block_days) if spec.use_duration_prior else None
-    )
+    adapter: StepAdapter | None = None
+    if spec.use_duration_prior:
+        adapter = build_lagged_duration_prior_adapter(dataset, block_days=spec.block_days)
+    elif spec.use_dynamic_cv:
+        dynamic_cfg = DynamicAdaptationConfig(
+            window_days=spec.window_days,
+            halflife_days=spec.halflife_days,
+            block_days=spec.block_days,
+            enable_break_gate=spec.enable_break_gate,
+        )
+        adapter = build_dynamic_step_adapter(
+            dataset.constraints,
+            period_starts=dataset.period_starts,
+            period_ends=dataset.period_ends,
+            config=dynamic_cfg,
+        )
     return invert_rolling(
         dataset.X_daily,
         dataset.y_daily,
@@ -621,93 +662,6 @@ def run_ablation_study(
     )
 
 
-def _sample_student_or_gaussian(
-    rng: np.random.Generator,
-    shape: tuple[int, ...],
-    student_df: float | None,
-) -> FloatArray:
-    if student_df is None:
-        return np.asarray(rng.standard_normal(size=shape), dtype=np.float64)
-    scale = float(np.sqrt((student_df - _MIN_STUDENT_DF) / student_df))
-    return np.asarray(rng.standard_t(student_df, size=shape) * scale, dtype=np.float64)
-
-
-def _build_box_simplex_constraints(
-    funded_mask: NDArray[np.bool_],
-    *,
-    equity_cap: float,
-    overlay_cap: float,
-) -> LinearConstraints:
-    n_assets = int(funded_mask.shape[0])
-    eye_k = np.eye(n_assets, dtype=np.float64)
-    lower_neg = np.array(
-        [0.0] * _FUNDED_COUNT + ([overlay_cap] if n_assets > _FUNDED_COUNT else []),
-        dtype=np.float64,
-    )
-    upper_funded = [1.0] * _EQUITY_COL + [equity_cap]
-    upper_pos = np.array(
-        upper_funded + ([overlay_cap] if n_assets > _FUNDED_COUNT else []),
-        dtype=np.float64,
-    )
-    return LinearConstraints(
-        A_eq=funded_mask.astype(np.float64)[None, :],
-        b_eq=np.array([1.0], dtype=np.float64),
-        G_ineq=np.vstack([-eye_k, eye_k]),
-        h_ineq=np.concatenate([lower_neg, upper_pos]),
-    )
-
-
-def _simulate_period_targets(
-    cfg: SyntheticMarketConfig,
-    n_assets: int,
-    rng: np.random.Generator,
-) -> FloatArray:
-    equity_limit = _TARGET_CAP_BUFFER_RATIO * cfg.max_equity_weight
-    overlay_scale = cfg.max_overlay_weight / _OPEN_OVERLAY_CAP
-    overlay_limit = _TARGET_CAP_BUFFER_RATIO * cfg.max_overlay_weight
-    w_target = np.zeros((cfg.n_periods, n_assets), dtype=np.float64)
-
-    for period_idx in range(cfg.n_periods):
-        base_w = _BASE_WEIGHTS_PRE_SHIFT if period_idx < cfg.regime_shift_period else _BASE_WEIGHTS_POST_SHIFT
-        jitter = rng.normal(0.0, _TARGET_WEIGHT_JITTER_STD, size=_FUNDED_COUNT)
-        cycle_offset = _CYCLE_AMP * np.sin(_CYCLE_FREQ * period_idx + _CYCLE_PHASE) + jitter
-        raw_funded = np.clip(base_w + cycle_offset, _RAW_FUNDED_WEIGHT_MIN, _RAW_FUNDED_WEIGHT_MAX)
-        raw_funded = raw_funded / float(np.sum(raw_funded))
-        if raw_funded[_EQUITY_COL] > equity_limit:
-            raw_funded[:_EQUITY_COL] *= (1.0 - equity_limit) / float(np.sum(raw_funded[:_EQUITY_COL]))
-            raw_funded[_EQUITY_COL] = equity_limit
-        w_target[period_idx, :_FUNDED_COUNT] = raw_funded
-        if n_assets > _FUNDED_COUNT:
-            reg_mean = _OVERLAY_MEAN_PRE_SHIFT if period_idx < cfg.regime_shift_period else _OVERLAY_MEAN_POST_SHIFT
-            ov_mean = (reg_mean + _OVERLAY_CYCLE_AMP * np.cos(_OVERLAY_CYCLE_FREQ * period_idx)) * overlay_scale
-            ov_draw = ov_mean + float(rng.normal(0.0, _OVERLAY_JITTER_STD * overlay_scale))
-            w_target[period_idx, _OVERLAY_COL] = float(np.clip(ov_draw, -overlay_limit, overlay_limit))
-    return w_target
-
-
-def _propagate_buy_and_hold_drift(
-    w_target: FloatArray,
-    x_daily: FloatArray,
-    funded_mask: NDArray[np.bool_],
-    *,
-    period_starts: IntArray,
-    period_ends: IntArray,
-) -> tuple[FloatArray, FloatArray]:
-    n_periods, n_assets = w_target.shape
-    w_daily = np.zeros((x_daily.shape[0], n_assets), dtype=np.float64)
-    w_close = np.zeros((n_periods, n_assets), dtype=np.float64)
-    for period_idx in range(n_periods):
-        w_cur = w_target[period_idx].copy()
-        for day_idx in range(int(period_starts[period_idx]), int(period_ends[period_idx])):
-            w_daily[day_idx] = w_cur
-            gross = np.maximum(1.0 + x_daily[day_idx, funded_mask], _GROSS_FLOOR)
-            w_cur = w_cur.copy()
-            funded_next = w_cur[funded_mask] * gross
-            w_cur[funded_mask] = funded_next / float(np.sum(funded_next))
-        w_close[period_idx] = w_cur
-    return w_close, w_daily
-
-
 def generate_collinearity_scaled_fund(
     *,
     seed: int = DEFAULT_BASE_SEED,
@@ -739,17 +693,11 @@ def generate_collinearity_scaled_fund(
         _RET_FLOOR,
     )
 
-    w_target = _simulate_period_targets(cfg, n_assets, rng)
-    period_starts = np.arange(cfg.n_periods, dtype=np.int64) * cfg.days_per_period
-    period_ends = np.arange(1, cfg.n_periods + 1, dtype=np.int64) * cfg.days_per_period
-    period_starts.setflags(write=False)
-    period_ends.setflags(write=False)
-    w_close, w_daily = _propagate_buy_and_hold_drift(
-        w_target,
+    w_target, w_close, w_daily, period_starts, period_ends = _simulate_targets_and_drift(
+        cfg,
         x_daily,
         funded_mask,
-        period_starts=period_starts,
-        period_ends=period_ends,
+        rng,
     )
 
     x_effective = x_daily.copy()
@@ -776,10 +724,10 @@ def generate_collinearity_scaled_fund(
         dtype=np.float64,
     )
 
-    constraints = _build_box_simplex_constraints(
+    constraints = _build_structural_constraints(
         funded_mask,
-        equity_cap=cfg.max_equity_weight,
-        overlay_cap=cfg.max_overlay_weight,
+        cfg.max_equity_weight,
+        cfg.max_overlay_weight,
     )
     return SyntheticFundDataset(
         config=cfg,

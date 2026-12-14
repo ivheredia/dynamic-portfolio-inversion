@@ -68,14 +68,19 @@ def test_default_synthetic_fund_factor_structure_drift_and_non_circularity() -> 
     assert dataset.regime_shift_period == dataset.config.regime_shift_period == 26
 
     # Collinear fixed-income factor structure
-    assert dataset.condition_number >= 1500.0
+    assert dataset.config.stale_fraction == pytest.approx(0.08)
+    assert dataset.config.idiosyncratic_noise_bps == pytest.approx(4.5)
+    assert dataset.config.basis_tracking_noise_bps == pytest.approx(1.8)
+    assert dataset.config.outlier_prob == pytest.approx(0.014)
+    assert dataset.config.outlier_scale_bps == pytest.approx(55.0)
+    assert dataset.condition_number >= 4500.0
     assert np.isclose(dataset.condition_number, float(np.linalg.cond(dataset.true_covariance)), rtol=1e-12)
     pop_corr_mid_long = float(
         dataset.true_covariance[1, 2] / np.sqrt(dataset.true_covariance[1, 1] * dataset.true_covariance[2, 2])
     )
     sample_corr_mid_long = float(np.corrcoef(dataset.X_daily[:, 1], dataset.X_daily[:, 2])[0, 1])
-    assert pop_corr_mid_long >= 0.88
-    assert sample_corr_mid_long >= 0.88
+    assert pop_corr_mid_long >= 0.92
+    assert sample_corr_mid_long >= 0.92
 
     # Non-zero intra-period buy-and-hold drift and exact daily funded simplex conservation
     np.testing.assert_allclose(dataset.w_true_daily[0], dataset.w_target_periods[0], rtol=0.0, atol=1e-14)
@@ -95,7 +100,7 @@ def test_default_synthetic_fund_factor_structure_drift_and_non_circularity() -> 
 
     rs = dataset.regime_shift_period
     shift_l1_pp = float(np.sum(np.abs(dataset.w_target_periods[rs] - dataset.w_target_periods[rs - 1])) * 100.0)
-    assert 12.0 <= shift_l1_pp <= 24.0
+    assert 20.0 <= shift_l1_pp <= 36.0
     assert max(dataset.constraints.max_violation(w) for w in dataset.w_target_periods) <= 1e-12
 
     # Non-circularity (zero oracle): changing seed changes true weights but never structural constraints
@@ -251,6 +256,7 @@ def test_benchmark_empirical_superiority_over_sharpe_and_exact_readme_sync() -> 
     assert full_row.turnover_pp <= 0.25 * sharpe_row.turnover_pp
     assert full_row.mae_pp < ewma_iso_row.mae_pp
     assert full_row.rmse_pp < ewma_iso_row.rmse_pp
+    assert full_row.oos_r2_adj >= 0.90
     assert full_row.oos_r2_adj > sharpe_row.oos_r2_adj
     assert full_row.oos_te_bps < sharpe_row.oos_te_bps
     assert all(r.median_solve_ms > 0.0 for r in rows)

@@ -35,6 +35,7 @@ from benchmarks.studies_ablation_and_collinearity import (
     KappaSweepRow,
     ZeroOverlayClampResult,
     ZeroOverlayClampRow,
+    calibrate_causal_warm_start_sig_eps,
     generate_collinearity_scaled_fund,
     invert_with_lagged_duration_prior,
     run_ablation_study,
@@ -46,6 +47,8 @@ from benchmarks.studies_microstructure_and_breaks import (
     KishStackingComparison,
     MicrostructureStudyResult,
     StalePricingRow,
+    _build_stacked_multihorizon_adapter,
+    _KishWindowCounts,
     run_break_detector_study,
     run_microstructure_and_kish_study,
 )
@@ -61,6 +64,7 @@ from portfolio_inversion import (
     SyntheticFundDataset,
     SyntheticMarketConfig,
     generate_synthetic_fund,
+    invert_rolling,
 )
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -94,6 +98,28 @@ def test_core_and_example_do_not_load_matplotlib() -> None:
         check=True,
     )
     assert proc.returncode == 0
+
+
+def test_calibrate_causal_warm_start_sig_eps_gaussian_consistency() -> None:
+    ds = generate_synthetic_fund(SyntheticMarketConfig(seed=2026))
+    rng = np.random.default_rng(2026)
+    n_days = 4000
+    sigma_daily = 0.0015
+    x_sim = rng.normal(0.0, 0.006, size=(n_days, ds.constraints.n_assets))
+    w_true = ds.w_true_periods[0]
+    y_sim = x_sim @ w_true + rng.normal(0.0, sigma_daily, size=n_days)
+
+    for blk in (1, 2, 4):
+        est_sig = calibrate_causal_warm_start_sig_eps(
+            x_sim,
+            y_sim,
+            ds.constraints,
+            first_end=n_days,
+            block_days=blk,
+        )
+        assert abs(est_sig - sigma_daily) / sigma_daily <= 0.10, (
+            f"calibrate_causal_warm_start_sig_eps(block_days={blk})={est_sig:.6e}, expected ~{sigma_daily:.6e}"
+        )
 
 
 def test_study1_ablation_ordering_and_causal_lagged_duration_prior() -> None:
@@ -181,6 +207,85 @@ def test_study1_ablation_ordering_and_causal_lagged_duration_prior() -> None:
     assert (
         float(np.max(np.abs(roll_base.weights[eval_prefix_count:] - roll_perturbed.weights[eval_prefix_count:]))) > 1e-3
     )
+
+
+def test_zero_oracle_lagged_duration_prior_when_eval_starts_at_period_zero() -> None:
+    cfg_zero_warmup = SyntheticMarketConfig(n_periods=6, warmup_periods=0, regime_shift_period=4, seed=2026)
+    ds_zero = generate_synthetic_fund(cfg_zero_warmup)
+    assert ds_zero.eval_start_period == 0
+
+    w_true_mut = ds_zero.w_true_periods.copy()
+    w_true_mut[0, :6] = np.array([0.75, 0.05, 0.05, 0.05, 0.05, 0.05], dtype=np.float64)
+    w_true_mut[1, :6] = np.array([0.05, 0.05, 0.70, 0.10, 0.05, 0.05], dtype=np.float64)
+    ds_zero_mut = SyntheticFundDataset(
+        config=ds_zero.config,
+        asset_names=ds_zero.asset_names,
+        funded_mask=ds_zero.funded_mask,
+        X_daily=ds_zero.X_daily,
+        y_daily=ds_zero.y_daily,
+        w_target_periods=ds_zero.w_target_periods,
+        w_true_periods=w_true_mut,
+        w_true_daily=ds_zero.w_true_daily,
+        period_starts=ds_zero.period_starts,
+        period_ends=ds_zero.period_ends,
+        eval_start_period=ds_zero.eval_start_period,
+        regime_shift_period=ds_zero.regime_shift_period,
+        true_covariance=ds_zero.true_covariance,
+        condition_number=ds_zero.condition_number,
+        constraints=ds_zero.constraints,
+    )
+
+    roll_a = invert_with_lagged_duration_prior(ds_zero)
+    roll_b = invert_with_lagged_duration_prior(ds_zero_mut)
+    assert roll_a.prior_tensions_per_period[0] == {}
+    assert roll_a.prior_tensions_per_period[1] == {}
+    assert float(np.max(np.abs(roll_a.weights[:2] - roll_b.weights[:2]))) == 0.0
+    assert float(np.max(np.abs(roll_a.weights[2:] - roll_b.weights[2:]))) > 1e-4
+
+    sink_a: list[_KishWindowCounts] = []
+    sink_b: list[_KishWindowCounts] = []
+    stacked_a = invert_rolling(
+        ds_zero.X_daily,
+        ds_zero.y_daily,
+        ds_zero.constraints,
+        period_starts=ds_zero.period_starts,
+        period_ends=ds_zero.period_ends,
+        eval_start_period=0,
+        window_days=126,
+        halflife_days=35.0,
+        warm_start_days=0,
+        loss="huber",
+        lam_turn=0.5,
+        penalty_metric="cov_blend",
+        step_adapter=_build_stacked_multihorizon_adapter(
+            ds_zero,
+            preserve_unblocked_kish=True,
+            kish_stats_sink=sink_a,
+        ),
+    )
+    stacked_b = invert_rolling(
+        ds_zero_mut.X_daily,
+        ds_zero_mut.y_daily,
+        ds_zero_mut.constraints,
+        period_starts=ds_zero_mut.period_starts,
+        period_ends=ds_zero_mut.period_ends,
+        eval_start_period=0,
+        window_days=126,
+        halflife_days=35.0,
+        warm_start_days=0,
+        loss="huber",
+        lam_turn=0.5,
+        penalty_metric="cov_blend",
+        step_adapter=_build_stacked_multihorizon_adapter(
+            ds_zero_mut,
+            preserve_unblocked_kish=True,
+            kish_stats_sink=sink_b,
+        ),
+    )
+    assert stacked_a.prior_tensions_per_period[0] == {}
+    assert stacked_a.prior_tensions_per_period[1] == {}
+    assert float(np.max(np.abs(stacked_a.weights[:2] - stacked_b.weights[:2]))) == 0.0
+    assert float(np.max(np.abs(stacked_a.weights[2:] - stacked_b.weights[2:]))) > 1e-4
 
 
 def test_study2_kappa_sweep_and_zero_overlay_clamp() -> None:
@@ -493,6 +598,7 @@ def test_run_suite_quick_end_to_end_and_check_sync(tmp_path: Path) -> None:
     md_path = tmp_path / "BENCHMARKS.md"
     assert md_path.is_file()
     md_text = md_path.read_text(encoding="utf-8")
+    assert "### Calibration Boundary (Zero Oracle Access)" in md_text
     assert "assets/fig4_multiseed_ablation_and_kappa_sweep.svg" in md_text
     assert "assets/fig5_lm_hac_breaks_and_scaling.svg" in md_text
     assert "Falsified Heuristics & Negative Controls" in md_text
@@ -531,7 +637,9 @@ def test_run_suite_quick_end_to_end_and_check_sync(tmp_path: Path) -> None:
     assert check_benchmarks_markdown_sync(md_zero_clock, fresh_bundle) != []
 
     # Mutating a deterministic econometric metric must fail --check
-    md_tampered = md_text.replace("10.02", "19.99", 1)
+    target_metric = f"{fresh_bundle.representative_rows[0].mae_pp:.2f}"
+    replacement_metric = "19.99" if target_metric != "19.99" else "29.99"
+    md_tampered = md_text.replace(target_metric, replacement_metric, 1)
     assert md_tampered != md_text
     assert check_benchmarks_markdown_sync(md_tampered, fresh_bundle) != []
     md_path.write_text(md_tampered, encoding="utf-8")

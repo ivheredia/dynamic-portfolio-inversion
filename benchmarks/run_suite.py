@@ -41,7 +41,13 @@ from benchmarks.studies_socp_and_solvers import (
     run_solver_parity_and_scaling_study,
 )
 from examples.collinear_curve_benchmark import run_collinear_curve_benchmark
-from portfolio_inversion import RollingResult, SyntheticFundDataset, invert_rolling
+from portfolio_inversion import (
+    DynamicAdaptationConfig,
+    RollingResult,
+    SyntheticFundDataset,
+    build_dynamic_step_adapter,
+    invert_rolling,
+)
 
 THIS_DIR: Final[Path] = Path(__file__).resolve().parent
 DEFAULT_DOCS_DIR: Final[Path] = THIS_DIR.parent / "docs"
@@ -57,7 +63,6 @@ _QUICK_SOLVER_TRIALS: Final[int] = 2
 _REP_WINDOW_DAYS: Final[int] = 126
 _REP_HALFLIFE_DAYS: Final[float] = 35.0
 _REP_WARM_START_DAYS: Final[int] = 252
-_REP_DYNAMIC_LAM_TURN: Final[float] = 1.0
 _REP_DYNAMIC_BLOCK_DAYS: Final[int] = 2
 
 
@@ -104,6 +109,17 @@ def _compute_representative_rollings(
         loss="l2",
         lam_turn=0.0,
     )
+    dynamic_cfg = DynamicAdaptationConfig(
+        window_days=_REP_WINDOW_DAYS,
+        halflife_days=_REP_HALFLIFE_DAYS,
+        block_days=_REP_DYNAMIC_BLOCK_DAYS,
+    )
+    dynamic_adapter = build_dynamic_step_adapter(
+        dataset.constraints,
+        period_starts=dataset.period_starts,
+        period_ends=dataset.period_ends,
+        config=dynamic_cfg,
+    )
     dynamic_rolling = invert_rolling(
         dataset.X_daily,
         dataset.y_daily,
@@ -115,9 +131,10 @@ def _compute_representative_rollings(
         halflife_days=_REP_HALFLIFE_DAYS,
         warm_start_days=_REP_WARM_START_DAYS,
         loss="huber",
-        lam_turn=_REP_DYNAMIC_LAM_TURN,
         penalty_metric="cov_blend",
         block_days=_REP_DYNAMIC_BLOCK_DAYS,
+        preserve_unblocked_kish=True,
+        step_adapter=dynamic_adapter,
     )
     return rbsa_rolling, dynamic_rolling
 

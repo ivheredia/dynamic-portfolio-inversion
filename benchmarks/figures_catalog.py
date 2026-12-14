@@ -39,7 +39,7 @@ from benchmarks.plotting_style_and_qa import (
     style_figure_and_axes,
 )
 from examples.collinear_curve_benchmark import BenchmarkRow
-from portfolio_inversion import FloatArray
+from portfolio_inversion import FloatArray, evaluate_weight_recovery
 
 FIG1_FILENAME: Final[str] = "fig1_portfolio_share_vs_naive.svg"
 FIG2_FILENAME: Final[str] = "fig2_collinearity_and_error_correlations.svg"
@@ -169,9 +169,9 @@ _FIG3_RIGHT: Final[float] = 0.978
 _FIG3_TOP: Final[float] = 0.81
 _FIG3_BOTTOM: Final[float] = 0.15
 _FIG3_STALE_XLIM: Final[tuple[float, float]] = (-2.5, 47.5)
-_FIG3_STALE_YLIM: Final[tuple[float, float]] = (3.0, 8.6)
+_FIG3_STALE_YLIM: Final[tuple[float, float]] = (1.8, 8.6)
 _FIG3_CRISIS_XTICKS: Final[tuple[float, ...]] = (1.0, 8.0, 15.0, 22.0, 29.0, 36.0)
-_FIG3_CRISIS_YLIM: Final[tuple[float, float]] = (20.0, 128.0)
+_FIG3_CRISIS_YLIM: Final[tuple[float, float]] = (18.0, 138.0)
 _FIG3_CRISIS_SHADE_COLOR: Final[str] = "#FEF3C7"
 _FIG3_CRISIS_SHADE_ALPHA: Final[float] = 0.70
 _FIG3_BAR_HEIGHT: Final[float] = 0.52
@@ -193,7 +193,7 @@ _FIG4_XLIM_MULT: Final[float] = 1.26
 _FIG4_TEXT_OFFSET_PP: Final[float] = 0.24
 _FIG4_KAPPA_TICKS: Final[tuple[float, ...]] = (200.0, 1000.0, 5000.0, 20000.0, 80000.0)
 _FIG4_KAPPA_TICK_LABELS: Final[tuple[str, ...]] = ("200", "1k", "5k", "20k", "80k")
-_FIG4_KAPPA_YLIM: Final[tuple[float, float]] = (2.0, 14.2)
+_FIG4_KAPPA_YLIM: Final[tuple[float, float]] = (1.0, 10.6)
 _FIG4_TOP_DYNAMIC_INDEX_START: Final[int] = 7
 
 _ABLATION_COMPACT_LABELS: Final[tuple[str, ...]] = (
@@ -392,14 +392,15 @@ def build_fig1_portfolio_share_vs_naive(bundle: FullBenchmarkBundle) -> Figure:
         est_weights=bundle.representative_dynamic_rolling.weights,
         true_weights=true_eval,
         row_metrics=bundle.representative_rows[-1],
-        block_title="B. Dynamic CovBlend + Auto-MAD Huber + 2d Blocks",
+        block_title="B. Dynamic CovBlend + Auto-MAD Huber + 2d (OOS-CV + LM-HAC)",
         accent_color=COLOR_TEAL_DARK,
         regime_shift_x=regime_shift_x,
         annotate_shift=True,
     )
+    true_turnover_pp = evaluate_weight_recovery(true_eval, true_eval).true_turnover_pp
     ax_bot_fx.set_xlabel(
-        f"Out-of-Sample Evaluation Period (21 Trading Days/Period, Seed {bundle.base_seed}, "
-        f"True Turnover = 4.01 pp/period)"
+        f"Out-of-Sample Evaluation Period ({ds.config.days_per_period} Trading Days/Period, "
+        f"Seed {bundle.base_seed}, True Turnover = {true_turnover_pp:.2f} pp/period)"
     )
 
     legend_handles: list[Artist] = [

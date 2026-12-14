@@ -12,24 +12,8 @@ from numpy.typing import NDArray
 from sklearn.covariance import LedoitWolf
 
 from benchmarks.studies_ablation_and_collinearity import (
-    _ALL_ASSET_NAMES,
-    _BASE_SPECIFIC_VOLS,
-    _BPS_SCALE,
-    _DAILY_DRIFT,
-    _FACTOR_LOADINGS,
-    _FACTOR_VOLS,
-    _FUNDED_COUNT,
-    _N_BASIS,
-    _N_FACTORS,
-    _OUTLIER_MAGNITUDE_HIGH,
-    _OUTLIER_MAGNITUDE_LOW,
-    _RET_FLOOR,
-    _STALE_COLS,
     DEFAULT_BASE_SEED,
     _as_readonly_f64,
-    _propagate_buy_and_hold_drift,
-    _sample_student_or_gaussian,
-    _simulate_period_targets,
 )
 from portfolio_inversion import (
     ConicDiagnostics,
@@ -44,6 +28,7 @@ from portfolio_inversion import (
     generate_synthetic_fund,
     invert_window,
     psd_sqrt_factor,
+    select_regularization_oos_cv,
     solve_huber_clarabel,
     solve_qp_clarabel,
     solve_qp_cvxopt,
@@ -53,6 +38,25 @@ from portfolio_inversion import (
     solve_socp_cvxopt,
     solve_socp_scipy_reference,
 )
+from portfolio_inversion.synthetic import (
+    _ALL_ASSET_NAMES,
+    _BPS_SCALE,
+    _DAILY_DRIFT,
+    _EQUITY_COL,
+    _FACTOR_LOADINGS,
+    _FACTOR_VOLS,
+    _N_BASIS,
+    _N_FACTORS,
+    _OUTLIER_MAGNITUDE_HIGH,
+    _OUTLIER_MAGNITUDE_LOW,
+    _RET_FLOOR,
+    _STALE_COLS,
+    _simulate_targets_and_drift,
+)
+from portfolio_inversion.synthetic import _N_FUNDED as _FUNDED_COUNT
+from portfolio_inversion.synthetic import _SPECIFIC_VOLS as _BASE_SPECIFIC_VOLS
+from portfolio_inversion.synthetic import _STD_FLOOR as _BASIS_STD_FLOOR
+from portfolio_inversion.synthetic import _sample_shocks as _sample_student_or_gaussian
 
 DEFAULT_CRISIS_SEED: Final[int] = DEFAULT_BASE_SEED
 DEFAULT_SOLVER_TRIALS: Final[int] = 5
@@ -69,13 +73,12 @@ SCALING_W_GRID: Final[tuple[int, ...]] = (63, 126, 252, 504)
 
 _CRISIS_PANEL_STALE_FRACTION: Final[float] = 0.05
 _CRISIS_REGULARIZATION_GAMMA: Final[float] = 0.15
+_CRISIS_SINGLE_DAY_BLOCK: Final[int] = 1
 _WARMUP_CAP_CALIBRATION_PERIODS: Final[int] = 4
 _ROLLING_WINDOW_DAYS: Final[int] = 126
 _ROLLING_HALFLIFE_DAYS: Final[float] = 35.0
-_COV_BLEND_LAM_TURN: Final[float] = 1.0
-_EQUITY_COL: Final[int] = 5
+_SCALING_LAM_TURN: Final[float] = 1.0
 
-_BASIS_STD_FLOOR: Final[float] = 1e-8
 _PCT_SCALE: Final[float] = 100.0
 _BPS_PER_UNIT: Final[float] = 10000.0
 _MS_PER_SECOND: Final[float] = 1000.0
@@ -268,13 +271,11 @@ def _generate_crisis_panel(seed: int) -> _CrisisMarketPanel:
     ]
     x_daily = np.maximum(drift_k[None, :] + daily_innov, _RET_FLOOR)
 
-    w_target = _simulate_period_targets(cfg, n_assets, rng)
-    w_close, w_daily = _propagate_buy_and_hold_drift(
-        w_target,
+    _, w_close, w_daily, period_starts, period_ends = _simulate_targets_and_drift(
+        cfg,
         x_daily,
         funded_mask,
-        period_starts=period_starts,
-        period_ends=period_ends,
+        rng,
     )
 
     x_effective = x_daily.copy()
@@ -348,6 +349,16 @@ def run_socp_crisis_study(*, seed: int = DEFAULT_CRISIS_SEED) -> SocpCrisisStudy
     )
     w_ws = solve_qp_clarabel(p_ws, q_ws, panel.constraints)
     sigma_cap = _calibrate_ex_ante_sigma_cap(panel, w_ws)
+    cv_reg = select_regularization_oos_cv(
+        panel.x_daily[:ws_end],
+        panel.y_daily[:ws_end],
+        panel.constraints,
+        period_starts=panel.period_starts[: panel.config.warmup_periods],
+        period_ends=panel.period_ends[: panel.config.warmup_periods],
+        window_days=_ROLLING_WINDOW_DAYS,
+        halflife_days=_ROLLING_HALFLIFE_DAYS,
+        block_days=_CRISIS_SINGLE_DAY_BLOCK,
+    )
 
     n_eval = panel.config.n_periods - panel.config.warmup_periods
     eval_periods = tuple(range(1, n_eval + 1))
@@ -388,10 +399,11 @@ def run_socp_crisis_study(*, seed: int = DEFAULT_CRISIS_SEED) -> SocpCrisisStudy
             panel.constraints,
             loss="l2",
             w_prev=w_prev_no,
-            lam_turn=_COV_BLEND_LAM_TURN,
+            lam_turn=cv_reg.lam_turn,
             gamma_prior=_CRISIS_REGULARIZATION_GAMMA,
             halflife_days=_ROLLING_HALFLIFE_DAYS,
             penalty_metric="cov_blend",
+            penalty_blend_eta=cv_reg.penalty_blend_eta,
         )
 
         hard_cone = ConicRiskConstraint(L_factor=l_fac, sigma_cap=sigma_cap, soft_slack_penalty=None)
@@ -402,10 +414,11 @@ def run_socp_crisis_study(*, seed: int = DEFAULT_CRISIS_SEED) -> SocpCrisisStudy
                 panel.constraints,
                 loss="l2",
                 w_prev=w_prev_hard,
-                lam_turn=_COV_BLEND_LAM_TURN,
+                lam_turn=cv_reg.lam_turn,
                 gamma_prior=_CRISIS_REGULARIZATION_GAMMA,
                 halflife_days=_ROLLING_HALFLIFE_DAYS,
                 penalty_metric="cov_blend",
+                penalty_blend_eta=cv_reg.penalty_blend_eta,
                 conic_constraints=(hard_cone,),
             )
             w_prev_hard = res_hard.weights
@@ -422,10 +435,11 @@ def run_socp_crisis_study(*, seed: int = DEFAULT_CRISIS_SEED) -> SocpCrisisStudy
                 panel.constraints,
                 loss="l2",
                 w_prev=w_prev_soft,
-                lam_turn=_COV_BLEND_LAM_TURN,
+                lam_turn=cv_reg.lam_turn,
                 gamma_prior=_CRISIS_REGULARIZATION_GAMMA,
                 halflife_days=_ROLLING_HALFLIFE_DAYS,
                 penalty_metric="cov_blend",
+                penalty_blend_eta=cv_reg.penalty_blend_eta,
                 conic_constraints=(soft_cone,),
             )
             w_prev_soft = res_soft.weights
@@ -448,10 +462,11 @@ def run_socp_crisis_study(*, seed: int = DEFAULT_CRISIS_SEED) -> SocpCrisisStudy
                 panel.constraints,
                 loss="l2",
                 w_prev=w_prev_no,
-                lam_turn=_COV_BLEND_LAM_TURN,
+                lam_turn=cv_reg.lam_turn,
                 gamma_prior=_CRISIS_REGULARIZATION_GAMMA,
                 halflife_days=_ROLLING_HALFLIFE_DAYS,
                 penalty_metric="cov_blend",
+                penalty_blend_eta=cv_reg.penalty_blend_eta,
                 conic_constraints=(soft_cone,),
             )
             calm_single_step_diffs.append(float(np.max(np.abs(res_soft_same_prev.weights - res_no.weights))))
@@ -650,7 +665,7 @@ def _benchmark_single_scaling_cell(n_assets: int, window_days: int, trial_seeds:
             y_kw,
             sample_w=sw_kw,
             w_prev=w_prev_k,
-            lam_turn=_COV_BLEND_LAM_TURN,
+            lam_turn=_SCALING_LAM_TURN,
             penalty_metric="cov_blend",
             penalty_blend_eta=_SCALING_COV_BLEND_ETA,
         )
@@ -663,7 +678,7 @@ def _benchmark_single_scaling_cell(n_assets: int, window_days: int, trial_seeds:
             y_kw,
             cons_k,
             w_prev=w_prev_k,
-            lam_turn=_COV_BLEND_LAM_TURN,
+            lam_turn=_SCALING_LAM_TURN,
             sample_w=sw_kw,
             penalty_metric="cov_blend",
             penalty_blend_eta=_SCALING_COV_BLEND_ETA,

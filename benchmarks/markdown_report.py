@@ -10,11 +10,14 @@ from typing import Final
 import numpy as np
 
 from benchmarks.studies_ablation_and_collinearity import (
+    DURATION_OBS_NOISE_YEARS,
+    DURATION_REPORT_LAG_PERIODS,
     AblationRow,
     AblationStudyResult,
     CollinearityStudyResult,
 )
 from benchmarks.studies_microstructure_and_breaks import (
+    _SPIKE_SCALE_BPS,
     BreakPowerStudyResult,
     MicrostructureStudyResult,
 )
@@ -77,22 +80,33 @@ def _find_ablation_row(rows: tuple[AblationRow, ...], prefix: str) -> AblationRo
     raise KeyError(f"Missing ablation specification starting with {prefix!r}.")
 
 
-def _format_study1_section(study: AblationStudyResult) -> str:
+def _format_study1_section(study: AblationStudyResult, rep_dataset: SyntheticFundDataset) -> str:
     rbsa = study.rows[0]
     best = study.rows[-1]
     mae_drop_pct = (1.0 - best.mean_mae_pp / rbsa.mean_mae_pp) * _PCT_SCALE
     turn_drop_pct = (1.0 - best.mean_turnover_pp / rbsa.mean_turnover_pp) * _PCT_SCALE
+    cfg = rep_dataset.config
+    n_eval_periods = cfg.n_periods - cfg.warmup_periods
+    stale_pct = round(cfg.stale_fraction * _PCT_SCALE)
+    jump_bps = round(cfg.outlier_scale_bps)
+    shock_desc = f"Student-`t(nu={cfg.student_df:.0f})`" if cfg.student_df is not None else "Gaussian"
 
     lines = [
         f"## Study 1: Multi-Seed Ablation Ladder (`{study.n_seeds}` Monte Carlo Seeds)",
         "",
         (
             f"Evaluates nine progressive specifications and two falsified negative controls across `{study.n_seeds}` "
-            f"independent synthetic multi-asset funds (`seeds {study.seeds[0]}..{study.seeds[-1]}`, `36` out-of-sample "
-            "evaluation periods after `12` warm-up periods, `30%` `T+1` stale pricing, Student-`t(nu=5)` shocks, "
-            f"`65 bps` jump outliers, and `{study.mean_true_turnover_pp:.2f} pp` mean true L1 turnover). "
-            "Specification 9 injects a strictly causal 2-period-lagged aggregate duration report "
-            r"($\tilde{D}_m = d_{\text{true}}^\top w_{m-2}^\ast + \varepsilon_m$, $\sigma_{\varepsilon,\text{dur}} = 0.20$ yr) "
+            f"independent synthetic multi-asset funds (`seeds {study.seeds[0]}..{study.seeds[-1]}`, "
+            f"`{n_eval_periods}` out-of-sample evaluation periods after `{cfg.warmup_periods}` warm-up periods, "
+            f"`{stale_pct}%` `T+1` stale pricing, {shock_desc} shocks, "
+            f"`{jump_bps} bps` jump outliers, and `{study.mean_true_turnover_pp:.2f} pp` mean true L1 turnover). "
+            "Specifications 6 to 9 auto-calibrate `(lam_turn, penalty_blend_eta)` online from past `(X, y)` "
+            "alone via walk-forward Huber OOS cross-validation (`build_dynamic_step_adapter`), with `LM-HAC` "
+            "structural-break turnover relaxation on Specifications 7 to 9. "
+            f"Specification 9 injects a strictly causal {DURATION_REPORT_LAG_PERIODS}-period-lagged coupon-sleeve "
+            "modified duration report "
+            rf"($\tilde{{D}}_m^{{\text{{bond}}}} = (d_{{\text{{true}},\mathcal{{C}}}}^\top w_{{m-{DURATION_REPORT_LAG_PERIODS},\mathcal{{C}}}}^\ast) / (\mathbf{{1}}_{{\mathcal{{C}}}}^\top w_{{m-{DURATION_REPORT_LAG_PERIODS},\mathcal{{C}}}}^\ast) + \varepsilon_m$, "
+            rf"$\sigma_{{\varepsilon,\text{{dur}}}} = {DURATION_OBS_NOISE_YEARS:.2f}$ yr) "
             "evaluated against mismatched benchmark proxy durations (`d_proxy != d_true`) with zero access to "
             "individual asset weights."
         ),
@@ -132,9 +146,10 @@ def _format_study1_section(study: AblationStudyResult) -> str:
     return "\n".join(lines)
 
 
-def _format_study2_section(study: CollinearityStudyResult) -> str:
+def _format_study2_section(study: CollinearityStudyResult, rep_dataset: SyntheticFundDataset) -> str:
     min_k = study.kappa_rows[0].condition_number
     max_k = study.kappa_rows[-1].condition_number
+    overlay_pct = round(rep_dataset.config.max_overlay_weight * _PCT_SCALE)
     lines = [
         (
             f"## Study 2: Yield-Curve Collinearity Sweep (`kappa` in `[{min_k:,.0f}, {max_k:,.0f}]`) "
@@ -169,7 +184,7 @@ def _format_study2_section(study: CollinearityStudyResult) -> str:
             "### Table 2B: Cash-Only Fund Zero-Overlay Linear Box Clamp (`w_true_overlay == 0`)",
             "",
             (
-                "| Method | Open Box [-15%, +15%] FX MAE (pp) | Clamped [0%, 0%] FX MAE (pp) "
+                f"| Method | Open Box [-{overlay_pct}%, +{overlay_pct}%] FX MAE (pp) | Clamped [0%, 0%] FX MAE (pp) "
                 "| Open Box Funded MAE (pp) | Clamped Funded MAE (pp) |"
             ),
             "| :--- | ---: | ---: | ---: | ---: |",
@@ -258,6 +273,7 @@ def _format_study3_section(study: MicrostructureStudyResult) -> str:
 
 
 def _format_study4_section(study: BreakPowerStudyResult) -> str:
+    spike_bps = round(_SPIKE_SCALE_BPS)
     lines = [
         "## Study 4: Structural-Break Size & Power Under Fat Tails (`LM-HAC` vs. Classical Chi-Square)",
         "",
@@ -265,7 +281,7 @@ def _format_study4_section(study: BreakPowerStudyResult) -> str:
             f"Evaluates `{study.n_replications}` Monte Carlo replications on `{study.window_days}`-day windows "
             f"under Student-`t(nu={study.student_df:.0f})` factor/residual shocks, volatility clustering, `T+1` "
             f"negative first-order serial correlation (`mean ACF(1) = {study.mean_null_acf1:.3f}`), and isolated "
-            f"`65 bps` NAV spikes (`mean excess kurtosis = {study.mean_null_excess_kurtosis:.2f}`). Under $H_1$, "
+            f"`{spike_bps} bps` NAV spikes (`mean excess kurtosis = {study.mean_null_excess_kurtosis:.2f}`). Under $H_1$, "
             f"the portfolio executes an abrupt `+{study.tactical_shift_pp:.1f} pp` reallocation from `govt_long` "
             "into `global_equity`."
         ),
@@ -319,7 +335,7 @@ def _format_study5_section(study: SocpCrisisStudyResult) -> str:
         "",
         (
             "| Cone Specification | Infeasible Crashes | Peak Realized Vol (bps) | Calm-Regime Max Slack (%) "
-            "| Calm Max |Delta w| vs Unconstrained | Max KKT Complementarity | 36-Period Weight MAE (pp) |"
+            f"| Calm Max |Delta w| vs Unconstrained | Max KKT Complementarity | {study.n_eval_periods}-Period Weight MAE (pp) |"
         ),
         "| :--- | ---: | ---: | ---: | ---: | ---: | ---: |",
         (
@@ -487,6 +503,22 @@ def format_benchmarks_markdown(bundle: FullBenchmarkBundle) -> str:
             "median QP latencies through `K = 40` assets."
         ),
         "",
+        "### Calibration Boundary (Zero Oracle Access)",
+        "",
+        (
+            "- **Causally Auto-Calibrated Online Parameters (Zero Oracle Access to `w_true`):** Turnover "
+            "regularization `lam_turn`, `CovBlend` shrinkage `penalty_blend_eta`, rolling Auto-MAD Huber threshold "
+            "`delta_m`, rolling normal-consistent Bayesian residual scale `sig_eps_m`, and `LM-HAC` structural-break "
+            "relaxation are calibrated online at each evaluation period strictly from past observable returns "
+            "`(X, y)` alone."
+        ),
+        (
+            "- **Fixed Structural Institutional Meta-Parameters:** Rolling horizon `window_days=126`, exponential "
+            "decay `halflife_days=35.0`, multiday compounding length `block_days=2`, candidate `OOS-CV` search "
+            "grids, and nominal break-test level `alpha` remain fixed by institutional design across all seeds and "
+            "regimes."
+        ),
+        "",
         f"### Representative Single-Fund Panel (`seed={bundle.base_seed}`, `kappa = {bundle.representative_dataset.condition_number:,.0f}`)",
         "",
         rep_table,
@@ -504,9 +536,9 @@ def format_benchmarks_markdown(bundle: FullBenchmarkBundle) -> str:
         ".venv/bin/python -m benchmarks.run_suite --mode full --check",
         "```",
         "",
-        _format_study1_section(bundle.ablation_study),
+        _format_study1_section(bundle.ablation_study, bundle.representative_dataset),
         "",
-        _format_study2_section(bundle.collinearity_study),
+        _format_study2_section(bundle.collinearity_study, bundle.representative_dataset),
         "",
         _format_study3_section(bundle.microstructure_study),
         "",
