@@ -226,6 +226,75 @@ def test_rolling_step_spec_penalty_blend_eta_override_exact_window_parity() -> N
     np.testing.assert_allclose(res.weights[1], w_p2, rtol=0.0, atol=1e-14)
 
 
+def test_l2_rolling_with_step_adapter_and_zero_top_lam_computes_warm_start_w_prev() -> None:
+    x_mat, y_vec, starts, ends, cons = _collinear_panel_with_break(n_periods=6, step_days=21, break_period=4, seed=91)
+    seen_first_w_prev: list[NDArray[np.float64] | None] = []
+
+    cfg = DynamicAdaptationConfig(
+        window_days=42,
+        halflife_days=21.0,
+        warm_start_days=21,
+        block_days=1,
+        enable_break_gate=False,
+    )
+    dynamic_adapter = build_dynamic_step_adapter(
+        cons,
+        period_starts=starts,
+        period_ends=ends,
+        config=cfg,
+    )
+
+    def _spying_l2_adapter(ctx: RollingStepContext) -> RollingStepSpec:
+        if not seen_first_w_prev:
+            seen_first_w_prev.append(None if ctx.w_prev is None else ctx.w_prev.copy())
+        return dynamic_adapter(ctx)
+
+    res_warm = invert_rolling(
+        x_mat,
+        y_vec,
+        cons,
+        period_starts=starts,
+        period_ends=ends,
+        eval_start_period=2,
+        window_days=42,
+        halflife_days=21.0,
+        warm_start_days=42,
+        loss="l2",
+        lam_turn=0.0,
+        penalty_metric="cov_blend",
+        step_adapter=_spying_l2_adapter,
+    )
+    assert len(seen_first_w_prev) == 1
+    assert seen_first_w_prev[0] is not None
+    assert seen_first_w_prev[0].shape == (4,)
+
+    # Whereas warm_start_days=0 must still leave w_prev as None on the first step
+    seen_cold_w_prev: list[NDArray[np.float64] | None] = []
+
+    def _spying_cold_adapter(ctx: RollingStepContext) -> RollingStepSpec:
+        if not seen_cold_w_prev:
+            seen_cold_w_prev.append(ctx.w_prev)
+        return dynamic_adapter(ctx)
+
+    res_cold = invert_rolling(
+        x_mat,
+        y_vec,
+        cons,
+        period_starts=starts,
+        period_ends=ends,
+        eval_start_period=2,
+        window_days=42,
+        halflife_days=21.0,
+        warm_start_days=0,
+        loss="l2",
+        lam_turn=0.0,
+        penalty_metric="cov_blend",
+        step_adapter=_spying_cold_adapter,
+    )
+    assert seen_cold_w_prev == [None]
+    assert not np.allclose(res_warm.weights[0], res_cold.weights[0])
+
+
 def test_estimate_rolling_residual_scale_1d_multiday_and_floor() -> None:
     rng = np.random.default_rng(101)
     x_win = rng.normal(0.0, 0.008, size=(50, 3))

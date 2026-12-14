@@ -531,7 +531,9 @@ def test_run_suite_quick_end_to_end_and_check_sync(tmp_path: Path) -> None:
     assert check_benchmarks_markdown_sync(md_zero_clock, fresh_bundle) != []
 
     # Mutating a deterministic econometric metric must fail --check
-    md_tampered = md_text.replace("10.02", "19.99", 1)
+    target_metric = f"{fresh_bundle.representative_rows[0].mae_pp:.2f}"
+    replacement_metric = "19.99" if target_metric != "19.99" else "29.99"
+    md_tampered = md_text.replace(target_metric, replacement_metric, 1)
     assert md_tampered != md_text
     assert check_benchmarks_markdown_sync(md_tampered, fresh_bundle) != []
     md_path.write_text(md_tampered, encoding="utf-8")

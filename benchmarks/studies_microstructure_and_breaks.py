@@ -11,14 +11,18 @@ from scipy.stats import chi2
 
 from benchmarks.studies_ablation_and_collinearity import (
     DEFAULT_BASE_SEED,
+    DURATION_OBS_NOISE_YEARS,
     DURATION_PROXY_YEARS,
+    DURATION_REPORT_LAG_PERIODS,
     DURATION_TRUE_YEARS,
     _get_worker_pool,
+    build_coupon_sleeve_duration_prior,
+    build_coupon_sleeve_mask,
     calibrate_causal_warm_start_sig_eps,
 )
 from portfolio_inversion import (
     FloatArray,
-    GaussianLinearPrior,
+    RegularizationTuningResult,
     RollingResult,
     RollingStepContext,
     RollingStepSpec,
@@ -28,9 +32,11 @@ from portfolio_inversion import (
     build_multiday_block_samples,
     compute_kish_effective_sample_size,
     compute_sample_weights,
+    estimate_rolling_residual_scale,
     evaluate_weight_recovery,
     generate_synthetic_fund,
     invert_rolling,
+    select_regularization_oos_cv,
     test_lm_hac_structural_break,
 )
 
@@ -49,9 +55,10 @@ HUBER_2D_METHOD_NAME: Final[str] = "Dynamic CovBlend + Huber + 2d Blocks"
 _ROLLING_WINDOW_DAYS: Final[int] = 126
 _ROLLING_HALFLIFE_DAYS: Final[float] = 35.0
 _WARM_START_DAYS: Final[int] = 252
-_COV_BLEND_LAM_TURN: Final[float] = 1.0
 _SINGLE_DAY_BLOCK: Final[int] = 1
 _TWO_DAY_BLOCK: Final[int] = 2
+_KISH_BREAK_ALPHA: Final[float] = 0.005
+_KISH_BREAK_MIN_L1_SHIFT: Final[float] = 0.14
 
 _PCT_SCALE: Final[float] = 100.0
 _BPS_SCALE: Final[float] = 1e-4
@@ -65,9 +72,6 @@ _GOVT_LONG_COL: Final[int] = 2
 _GLOBAL_EQUITY_COL: Final[int] = 5
 _ACTIVE_SHIFT_COLS: Final[tuple[int, ...]] = (2, 5)
 
-_DURATION_OBS_NOISE_YEARS: Final[float] = 0.20
-_DURATION_PRIOR_SIGMA_YEARS: Final[float] = 0.35
-_DURATION_REPORT_LAG_PERIODS: Final[int] = 2
 _OBS_DURATION_SEED_OFFSET: Final[int] = 10_000
 _STACKED_HORIZON_WEIGHT: Final[float] = 0.5
 
@@ -261,9 +265,36 @@ def _summarize_rolling_point(res: RollingResult, true_eval: FloatArray) -> _Esti
     )
 
 
+@dataclass(frozen=True, slots=True)
+class _KishWindowCounts:
+    stacked_row_count: int
+    unblocked_1d_kish: float
+    naive_stacked_kish: float
+
+
+def _select_warmup_regularization(
+    dataset: SyntheticFundDataset,
+    *,
+    block_days: int = _TWO_DAY_BLOCK,
+) -> RegularizationTuningResult:
+    first_end = int(dataset.period_starts[dataset.eval_start_period])
+    return select_regularization_oos_cv(
+        dataset.X_daily[:first_end],
+        dataset.y_daily[:first_end],
+        dataset.constraints,
+        period_starts=dataset.period_starts[: dataset.eval_start_period],
+        period_ends=dataset.period_ends[: dataset.eval_start_period],
+        window_days=_ROLLING_WINDOW_DAYS,
+        halflife_days=_ROLLING_HALFLIFE_DAYS,
+        block_days=block_days,
+    )
+
+
 def _evaluate_stale_level_for_seed(seed: int, stale_fraction: float) -> StalePricingRow:
     ds = generate_synthetic_fund(SyntheticMarketConfig(seed=seed, stale_fraction=stale_fraction))
     true_eval = ds.w_true_periods[ds.eval_start_period :]
+    cv_1d = _select_warmup_regularization(ds, block_days=_SINGLE_DAY_BLOCK)
+    cv_2d = _select_warmup_regularization(ds, block_days=_TWO_DAY_BLOCK)
 
     res_1d = invert_rolling(
         ds.X_daily,
@@ -276,8 +307,9 @@ def _evaluate_stale_level_for_seed(seed: int, stale_fraction: float) -> StalePri
         halflife_days=_ROLLING_HALFLIFE_DAYS,
         warm_start_days=_WARM_START_DAYS,
         loss="l2",
-        lam_turn=_COV_BLEND_LAM_TURN,
+        lam_turn=cv_1d.lam_turn,
         penalty_metric="cov_blend",
+        penalty_blend_eta=cv_1d.penalty_blend_eta,
         block_days=_SINGLE_DAY_BLOCK,
     )
     res_mag2 = invert_rolling(
@@ -291,8 +323,9 @@ def _evaluate_stale_level_for_seed(seed: int, stale_fraction: float) -> StalePri
         halflife_days=_ROLLING_HALFLIFE_DAYS,
         warm_start_days=_WARM_START_DAYS,
         loss="l2",
-        lam_turn=_COV_BLEND_LAM_TURN,
+        lam_turn=cv_1d.lam_turn,
         penalty_metric="cov_blend",
+        penalty_blend_eta=cv_1d.penalty_blend_eta,
         block_days=_SINGLE_DAY_BLOCK,
         step_adapter=_build_squared_magnitude_adapter(),
     )
@@ -307,8 +340,9 @@ def _evaluate_stale_level_for_seed(seed: int, stale_fraction: float) -> StalePri
         halflife_days=_ROLLING_HALFLIFE_DAYS,
         warm_start_days=_WARM_START_DAYS,
         loss="huber",
-        lam_turn=_COV_BLEND_LAM_TURN,
+        lam_turn=cv_2d.lam_turn,
         penalty_metric="cov_blend",
+        penalty_blend_eta=cv_2d.penalty_blend_eta,
         block_days=_TWO_DAY_BLOCK,
         preserve_unblocked_kish=True,
     )
@@ -332,20 +366,29 @@ def _evaluate_stale_level_for_seed(seed: int, stale_fraction: float) -> StalePri
     )
 
 
+def _is_kish_step_break(ctx: RollingStepContext) -> bool:
+    if ctx.w_prev is None or ctx.period_end < BREAK_WINDOW_DAYS:
+        return False
+    x_brk = ctx.X_history[ctx.period_end - BREAK_WINDOW_DAYS : ctx.period_end]
+    y_brk = ctx.y_history[ctx.period_end - BREAK_WINDOW_DAYS : ctx.period_end]
+    brk = test_lm_hac_structural_break(x_brk, y_brk - x_brk @ ctx.w_prev, alpha=_KISH_BREAK_ALPHA)
+    return bool(brk.detected and float(np.sum(np.abs(brk.estimated_shift))) >= _KISH_BREAK_MIN_L1_SHIFT)
+
+
 def _build_stacked_multihorizon_adapter(
     dataset: SyntheticFundDataset,
     *,
     preserve_unblocked_kish: bool,
-    kish_stats_sink: list[tuple[int, float, float]],
+    kish_stats_sink: list[_KishWindowCounts],
 ) -> StepAdapter:
     n_assets = dataset.constraints.n_assets
     d_true = np.asarray(DURATION_TRUE_YEARS[:n_assets], dtype=np.float64)
     d_proxy = np.asarray(DURATION_PROXY_YEARS[:n_assets], dtype=np.float64)
+    coupon_mask = build_coupon_sleeve_mask(n_assets)
     rng_obs = np.random.default_rng(dataset.config.seed + _OBS_DURATION_SEED_OFFSET)
-    obs_noise = rng_obs.normal(0.0, _DURATION_OBS_NOISE_YEARS, size=len(dataset.w_true_periods))
-    reported_durations = np.asarray(dataset.w_true_periods @ d_true + obs_noise, dtype=np.float64)
+    obs_noise = rng_obs.normal(0.0, DURATION_OBS_NOISE_YEARS, size=len(dataset.period_ends))
     first_end = int(dataset.period_starts[dataset.eval_start_period])
-    sig_eps = calibrate_causal_warm_start_sig_eps(
+    fallback_sig_eps = calibrate_causal_warm_start_sig_eps(
         dataset.X_daily[:first_end],
         dataset.y_daily[:first_end],
         dataset.constraints,
@@ -366,20 +409,34 @@ def _build_stacked_multihorizon_adapter(
         kish_1d = compute_kish_effective_sample_size(sw_1d, len(x_1d))
         kish_naive = compute_kish_effective_sample_size(sw_stacked, len(sw_stacked))
         if not kish_stats_sink:
-            kish_stats_sink.append((len(sw_stacked), kish_1d, kish_naive))
+            kish_stats_sink.append(
+                _KishWindowCounts(
+                    stacked_row_count=len(sw_stacked),
+                    unblocked_1d_kish=kish_1d,
+                    naive_stacked_kish=kish_naive,
+                )
+            )
 
-        lag_period = max(0, ctx.step_index - _DURATION_REPORT_LAG_PERIODS)
-        prior = GaussianLinearPrior(
-            name="duration_years",
-            a_vec=d_proxy,
-            target=float(reported_durations[lag_period]),
-            sigma=_DURATION_PRIOR_SIGMA_YEARS,
-            sig_eps=sig_eps,
+        sig_eps_t = (
+            fallback_sig_eps
+            if ctx.w_prev is None
+            else estimate_rolling_residual_scale(x_1d, y_1d, ctx.w_prev, block_days=_TWO_DAY_BLOCK)
+        )
+        lag_period = max(0, ctx.step_index - DURATION_REPORT_LAG_PERIODS)
+        prior = build_coupon_sleeve_duration_prior(
+            dataset.w_true_periods[lag_period],
+            float(obs_noise[lag_period]),
+            d_true=d_true,
+            d_proxy=d_proxy,
+            coupon_mask=coupon_mask,
+            sig_eps=sig_eps_t,
+            is_break_regime=_is_kish_step_break(ctx),
         )
         return RollingStepSpec(
             X_fit=x_stacked,
             y_fit=y_stacked,
             sample_w=sw_stacked,
+            recompute_auto_huber_delta=True,
             gaussian_priors=(prior,),
             effective_sample_size=kish_1d if preserve_unblocked_kish else None,
         )
@@ -391,7 +448,8 @@ def _evaluate_kish_stacking_for_seed(seed: int) -> _KishSeedSample:
     ds = generate_synthetic_fund(SyntheticMarketConfig(seed=seed))
     true_eval = ds.w_true_periods[ds.eval_start_period :]
     d_true = np.asarray(DURATION_TRUE_YEARS[: ds.constraints.n_assets], dtype=np.float64)
-    kish_sink: list[tuple[int, float, float]] = []
+    cv_reg = _select_warmup_regularization(ds, block_days=_TWO_DAY_BLOCK)
+    kish_sink: list[_KishWindowCounts] = []
 
     naive_adapter = _build_stacked_multihorizon_adapter(
         ds,
@@ -414,8 +472,9 @@ def _evaluate_kish_stacking_for_seed(seed: int) -> _KishSeedSample:
         halflife_days=_ROLLING_HALFLIFE_DAYS,
         warm_start_days=_WARM_START_DAYS,
         loss="huber",
-        lam_turn=_COV_BLEND_LAM_TURN,
+        lam_turn=cv_reg.lam_turn,
         penalty_metric="cov_blend",
+        penalty_blend_eta=cv_reg.penalty_blend_eta,
         step_adapter=naive_adapter,
     )
     res_preserved = invert_rolling(
@@ -429,20 +488,21 @@ def _evaluate_kish_stacking_for_seed(seed: int) -> _KishSeedSample:
         halflife_days=_ROLLING_HALFLIFE_DAYS,
         warm_start_days=_WARM_START_DAYS,
         loss="huber",
-        lam_turn=_COV_BLEND_LAM_TURN,
+        lam_turn=cv_reg.lam_turn,
         penalty_metric="cov_blend",
+        penalty_blend_eta=cv_reg.penalty_blend_eta,
         step_adapter=preserved_adapter,
     )
 
-    row_count, kish_1d, kish_naive = kish_sink[0]
+    counts = kish_sink[0]
     m_naive = _summarize_rolling_point(res_naive, true_eval)
     m_pres = _summarize_rolling_point(res_preserved, true_eval)
     naive_dur_err = float(np.mean(np.abs((res_naive.weights - true_eval) @ d_true)))
     pres_dur_err = float(np.mean(np.abs((res_preserved.weights - true_eval) @ d_true)))
     return _KishSeedSample(
-        stacked_row_count=row_count,
-        unblocked_1d_kish=kish_1d,
-        naive_stacked_kish=kish_naive,
+        stacked_row_count=counts.stacked_row_count,
+        unblocked_1d_kish=counts.unblocked_1d_kish,
+        naive_stacked_kish=counts.naive_stacked_kish,
         naive_duration_err_years=naive_dur_err,
         preserved_duration_err_years=pres_dur_err,
         naive_curve_mae_pp=m_naive.curve_mae_pp,
