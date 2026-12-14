@@ -43,24 +43,24 @@ _REFERENCE_MAX_OVERLAY_WEIGHT: Final[float] = 0.15
 _TARGET_WEIGHT_JITTER_STD: Final[float] = 0.0025
 _RAW_FUNDED_WEIGHT_MIN: Final[float] = 0.02
 _RAW_FUNDED_WEIGHT_MAX: Final[float] = 0.85
-_OVERLAY_MEAN_PRE_SHIFT: Final[float] = 0.025
-_OVERLAY_MEAN_POST_SHIFT: Final[float] = -0.020
+_OVERLAY_MEAN_PRE_SHIFT: Final[float] = 0.038
+_OVERLAY_MEAN_POST_SHIFT: Final[float] = -0.032
 _OVERLAY_CYCLE_AMP: Final[float] = 0.012
 _OVERLAY_CYCLE_FREQ: Final[float] = 0.30
 _OVERLAY_JITTER_STD: Final[float] = 0.002
 _OUTLIER_MAGNITUDE_LOW: Final[float] = 0.9
 _OUTLIER_MAGNITUDE_HIGH: Final[float] = 1.4
 
-_FACTOR_VOLS: Final[_t.FloatArray] = np.array([0.0042, 0.0022, 0.0018, 0.0105, 0.0060], dtype=np.float64)
+_FACTOR_VOLS: Final[_t.FloatArray] = np.array([0.0045, 0.0020, 0.0038, 0.0108, 0.0062], dtype=np.float64)
 _FACTOR_LOADINGS: Final[_t.FloatArray] = np.array(
     [
         [0.04, -0.02, 0.00, 0.00, 0.00],
-        [0.75, -0.38, 0.00, 0.00, 0.00],
-        [1.35, 0.32, 0.00, 0.00, 0.00],
-        [1.15, 0.22, 0.38, 0.02, 0.00],
-        [0.90, 0.08, 0.85, 0.10, 0.00],
+        [0.75, -0.34, 0.00, 0.00, 0.00],
+        [1.35, 0.28, 0.00, 0.00, 0.00],
+        [1.15, 0.20, 0.10, 0.02, 0.00],
+        [0.90, 0.08, 0.95, 0.10, 0.00],
         [-0.10, 0.05, 0.20, 1.00, 0.10],
-        [0.05, 0.00, 0.15, -0.20, 1.00],
+        [0.05, 0.00, 0.14, -0.20, 1.00],
     ],
     dtype=np.float64,
 )
@@ -72,8 +72,8 @@ _DAILY_DRIFT: Final[_t.FloatArray] = np.array(
     [0.00016, 0.00020, 0.00024, 0.00023, 0.00026, 0.00038, 0.00004],
     dtype=np.float64,
 )
-_BASE_WEIGHTS_PRE_SHIFT: Final[_t.FloatArray] = np.array([0.14, 0.22, 0.22, 0.14, 0.10, 0.18], dtype=np.float64)
-_BASE_WEIGHTS_POST_SHIFT: Final[_t.FloatArray] = np.array([0.16, 0.21, 0.16, 0.14, 0.10, 0.23], dtype=np.float64)
+_BASE_WEIGHTS_PRE_SHIFT: Final[_t.FloatArray] = np.array([0.10, 0.21, 0.25, 0.14, 0.13, 0.17], dtype=np.float64)
+_BASE_WEIGHTS_POST_SHIFT: Final[_t.FloatArray] = np.array([0.11, 0.19, 0.14, 0.18, 0.13, 0.25], dtype=np.float64)
 _CYCLE_AMP: Final[_t.FloatArray] = np.array([-0.018, 0.015, 0.018, -0.012, 0.010, -0.014], dtype=np.float64)
 _CYCLE_FREQ: Final[_t.FloatArray] = np.array([0.28, 0.24, 0.22, 0.20, 0.31, 0.25], dtype=np.float64)
 _CYCLE_PHASE: Final[_t.FloatArray] = np.array([0.0, 0.5 * np.pi, 0.4, 0.5 * np.pi, 0.0, 0.0], dtype=np.float64)
@@ -90,12 +90,12 @@ class SyntheticMarketConfig:
     include_unfunded_overlay: bool = True
     max_equity_weight: float = 0.45
     max_overlay_weight: float = 0.15
-    stale_fraction: float = 0.30
+    stale_fraction: float = 0.08
     student_df: float | None = 5.0
-    idiosyncratic_noise_bps: float = 8.0
-    basis_tracking_noise_bps: float = 4.0
-    outlier_prob: float = 0.015
-    outlier_scale_bps: float = 65.0
+    idiosyncratic_noise_bps: float = 4.5
+    basis_tracking_noise_bps: float = 1.8
+    outlier_prob: float = 0.014
+    outlier_scale_bps: float = 55.0
     seed: int = 2026
 
     def __post_init__(self) -> None:

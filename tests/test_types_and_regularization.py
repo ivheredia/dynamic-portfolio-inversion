@@ -984,6 +984,7 @@ def test_rolling_step_context_and_spec_validation_and_readonly_views() -> None:
 
     default_spec = RollingStepSpec()
     assert default_spec.X_fit is None
+    assert default_spec.penalty_blend_eta is None
     assert default_spec.recompute_auto_huber_delta is False
 
     cons3 = LinearConstraints(
@@ -1000,6 +1001,7 @@ def test_rolling_step_context_and_spec_validation_and_readonly_views() -> None:
         sample_w=np.full(10, 0.1, dtype=np.float64),
         constraints=cons3,
         lam_turn=0.5,
+        penalty_blend_eta=0.12,
         w_prior=np.array([0.4, 0.3, 0.3]),
         gamma_prior=0.02,
         turn_diag_weights=np.array([1.0, 2.0, 1.0]),
@@ -1031,6 +1033,10 @@ def test_rolling_step_context_and_spec_validation_and_readonly_views() -> None:
         ({"constraints": "bad"}, "constraints"),
         ({"X_fit": x_full, "constraints": cons2}, "constraints"),
         ({"lam_turn": -0.1}, "lam_turn"),
+        ({"penalty_blend_eta": -0.01}, "penalty_blend_eta"),
+        ({"penalty_blend_eta": 1.01}, "penalty_blend_eta"),
+        ({"penalty_blend_eta": True}, "penalty_blend_eta"),
+        ({"penalty_blend_eta": np.nan}, "penalty_blend_eta"),
         ({"gamma_prior": True}, "gamma_prior"),
         ({"X_fit": x_full, "w_prior": np.ones(2)}, "w_prior"),
         ({"turn_diag_weights": np.array([1.0, 0.0, 1.0])}, "turn_diag_weights"),
