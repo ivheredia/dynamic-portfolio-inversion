@@ -15,11 +15,13 @@ PenaltyMetric = Literal["isotropic", "diag_var", "diag_vol", "cov_blend"]
 QpSolverName = Literal["clarabel", "scipy_slsqp", "osqp", "cvxopt"]
 WindowLossName = Literal["l2", "huber"]
 InfeasiblePolicy = Literal["raise", "carry_forward"]
+TurnoverPenaltySpec = float | Literal["auto"]
 VALID_PENALTY_METRICS: Final[tuple[PenaltyMetric, ...]] = ("isotropic", "diag_var", "diag_vol", "cov_blend")
 VALID_QP_SOLVERS: Final[tuple[QpSolverName, ...]] = ("clarabel", "scipy_slsqp", "osqp", "cvxopt")
 VALID_INFEASIBLE_POLICIES: Final[tuple[InfeasiblePolicy, ...]] = ("raise", "carry_forward")
 _REAL_KINDS: Final[tuple[str, ...]] = ("f", "i", "u")
 _INT_KINDS: Final[tuple[str, ...]] = ("i", "u")
+_BOUND_SUM_TOL: Final[float] = 1e-12
 
 
 def _require_bool(value: bool, name: str) -> bool:
@@ -131,6 +133,43 @@ def _require_matrix(
     return mat
 
 
+def _resolve_bound_vector(
+    bound: float | Sequence[float] | FloatArray,
+    name: str,
+    n_assets: int,
+) -> FloatArray:
+    if isinstance(bound, (bool, np.bool_)):
+        raise ValueError(f"{name} must be a real finite scalar or 1D sequence/array, not bool.")
+    if isinstance(bound, (int, float, np.integer, np.floating)):
+        return np.full(n_assets, _require_scalar(float(bound), name), dtype=np.float64)
+    if isinstance(bound, np.ndarray):
+        return _require_vector(bound, name, n_assets)
+    seq = _require_seq(bound, name)
+    if len(seq) != n_assets:
+        raise ValueError(f"{name} must have length {n_assets}, got {len(seq)}.")
+    return np.array([_require_scalar(v, f"{name}[{i}]") for i, v in enumerate(seq)], dtype=np.float64)
+
+
+def _resolve_funded_mask(
+    funded_mask: Sequence[bool] | NDArray[np.bool_] | None,
+    n_assets: int,
+) -> NDArray[np.bool_]:
+    if funded_mask is None:
+        return np.ones(n_assets, dtype=np.bool_)
+    if isinstance(funded_mask, np.ndarray):
+        if funded_mask.dtype != np.bool_ or funded_mask.ndim != 1 or funded_mask.shape[0] != n_assets:
+            raise ValueError(f"funded_mask must be a 1D boolean array of length {n_assets}.")
+        mask = funded_mask
+    else:
+        seq = _require_seq(funded_mask, "funded_mask")
+        if len(seq) != n_assets:
+            raise ValueError(f"funded_mask must have length {n_assets}, got {len(seq)}.")
+        mask = np.array([_require_bool(v, f"funded_mask[{i}]") for i, v in enumerate(seq)], dtype=np.bool_)
+    if not np.any(mask):
+        raise ValueError("funded_mask must select at least one True entry.")
+    return mask
+
+
 @dataclass(frozen=True, slots=True)
 class LinearConstraints:
     """Linear equality ``A_eq @ w == b_eq`` and inequality ``G_ineq @ w <= h_ineq`` constraints."""
@@ -161,6 +200,41 @@ class LinearConstraints:
         eq_err = float(np.max(np.abs(self.A_eq @ wv - self.b_eq))) if len(self.b_eq) else 0.0
         return max(eq_err, float(np.max(np.maximum(0.0, self.G_ineq @ wv - self.h_ineq))) if len(self.h_ineq) else 0.0)
 
+    @classmethod
+    def from_bounds(
+        cls,
+        n_assets: int,
+        *,
+        lower: float | Sequence[float] | FloatArray = 0.0,
+        upper: float | Sequence[float] | FloatArray = 1.0,
+        funded_mask: Sequence[bool] | NDArray[np.bool_] | None = None,
+        funded_sum: float | None = 1.0,
+    ) -> LinearConstraints:
+        """Construct linear box bounds and an optional funded-sleeve sum equality constraint."""
+        k = _require_int(n_assets, "n_assets", 1)
+        low_vec = _resolve_bound_vector(lower, "lower", k)
+        up_vec = _resolve_bound_vector(upper, "upper", k)
+        if np.any(low_vec > up_vec):
+            raise ValueError("lower must be <= upper elementwise.")
+        if funded_sum is None:
+            if funded_mask is not None:
+                raise ValueError("funded_mask must be None when funded_sum is None.")
+            a_eq = np.zeros((0, k), dtype=np.float64)
+            b_eq = np.zeros(0, dtype=np.float64)
+        else:
+            f_sum = _require_scalar(funded_sum, "funded_sum")
+            mask = _resolve_funded_mask(funded_mask, k)
+            min_sum = float(np.sum(low_vec[mask]))
+            max_sum = float(np.sum(up_vec[mask]))
+            if f_sum < min_sum - _BOUND_SUM_TOL or f_sum > max_sum + _BOUND_SUM_TOL:
+                raise ValueError(f"funded_sum ({f_sum}) is infeasible for funded bounds [{min_sum}, {max_sum}].")
+            a_eq = mask.astype(np.float64)[None, :]
+            b_eq = np.array([f_sum], dtype=np.float64)
+        eye_k = np.eye(k, dtype=np.float64)
+        g_ineq = np.vstack([-eye_k, eye_k])
+        h_ineq = np.concatenate([-low_vec + 0.0, up_vec])
+        return cls(A_eq=a_eq, b_eq=b_eq, G_ineq=g_ineq, h_ineq=h_ineq)
+
 
 @dataclass(frozen=True, slots=True)
 class GaussianLinearPrior:
@@ -170,15 +244,15 @@ class GaussianLinearPrior:
     a_vec: FloatArray
     target: float
     sigma: float
-    sig_eps: float
+    sig_eps: float | None = None
     weight_mult: float = 1.0
 
     def __post_init__(self) -> None:
         _require_text(self.name, "name")
         object.__setattr__(self, "a_vec", _require_vector(self.a_vec, "a_vec", copy=True))
         object.__setattr__(self, "target", _require_scalar(self.target, "target"))
-        for field in ("sigma", "sig_eps"):
-            object.__setattr__(self, field, _require_scalar(getattr(self, field), field, 0.0, strict=True))
+        object.__setattr__(self, "sigma", _require_scalar(self.sigma, "sigma", 0.0, strict=True))
+        object.__setattr__(self, "sig_eps", _opt_scalar(self.sig_eps, "sig_eps", 0.0, strict=True))
         object.__setattr__(self, "weight_mult", _require_scalar(self.weight_mult, "weight_mult", 0.0))
 
 

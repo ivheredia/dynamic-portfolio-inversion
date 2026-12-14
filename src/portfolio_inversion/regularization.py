@@ -46,17 +46,30 @@ def compute_kish_effective_sample_size(sample_w: _t.FloatArray | None, window_le
 
 
 def build_gaussian_prior_matrices(
-    priors: Sequence[_t.GaussianLinearPrior], n_assets: int, *, w_eff: float, return_scale: float = 100.0
+    priors: Sequence[_t.GaussianLinearPrior],
+    n_assets: int,
+    *,
+    w_eff: float,
+    default_sig_eps: float | None = None,
+    return_scale: float = 100.0,
 ) -> tuple[_t.FloatArray, _t.FloatArray]:
     """Assemble quadratic penalty matrices ``(P_prior, q_prior)`` for linear Gaussian priors."""
-    k, eff_w = _t._require_int(n_assets, "n_assets", 1), max(_t._require_scalar(w_eff, "w_eff", 0.0, strict=True), 1.0)
+    k = _t._require_int(n_assets, "n_assets", 1)
+    eff_w = max(_t._require_scalar(w_eff, "w_eff", 0.0, strict=True), 1.0)
+    def_sig = _t._opt_scalar(default_sig_eps, "default_sig_eps", 0.0, strict=True)
     scale = _t._require_scalar(return_scale, "return_scale", 0.0, strict=True)
-    p_prior, q_prior = np.zeros((k, k), dtype=np.float64), np.zeros(k, dtype=np.float64)
+    p_prior = np.zeros((k, k), dtype=np.float64)
+    q_prior = np.zeros(k, dtype=np.float64)
     for prior in priors:
         if prior.a_vec.shape[0] != k:
             raise ValueError(f"Prior '{prior.name}' a_vec must have length {k}, got {prior.a_vec.shape[0]}.")
+        eff_sig = prior.sig_eps if prior.sig_eps is not None else def_sig
+        if eff_sig is None:
+            raise ValueError(
+                f"Prior '{prior.name}' has sig_eps=None; provide default_sig_eps or resolve via invert_window/invert_rolling."
+            )
         if prior.weight_mult > 0.0:
-            prec = prior.weight_mult * ((prior.sig_eps * scale) ** 2) / (eff_w * (prior.sigma**2))
+            prec = prior.weight_mult * ((eff_sig * scale) ** 2) / (eff_w * (prior.sigma**2))
             p_prior = p_prior + 2.0 * prec * np.outer(prior.a_vec, prior.a_vec)
             q_prior = q_prior - 2.0 * prec * prior.target * prior.a_vec
     return np.asarray(0.5 * (p_prior + p_prior.T), dtype=np.float64), q_prior
@@ -143,12 +156,14 @@ def _assemble_regularization_terms(
     penalty_sample_w: _t.FloatArray | None = None,
     turn_diag_weights: _t.FloatArray | None = None,
     gaussian_priors: Sequence[_t.GaussianLinearPrior] = (),
+    default_sig_eps: float | None = None,
     effective_sample_size: float | None = None,
     return_scale: float = 100.0,
 ) -> tuple[_t.FloatArray, _t.FloatArray]:
     """Assemble quadratic regularization matrices ``(P_reg, q_reg)`` shared across L2 and Huber solvers."""
     lam, gam = _t._require_scalar(lam_turn, "lam_turn", 0.0), _t._require_scalar(gamma_prior, "gamma_prior", 0.0)
     scale = _t._require_scalar(return_scale, "return_scale", 0.0, strict=True)
+    def_sig = _t._opt_scalar(default_sig_eps, "default_sig_eps", 0.0, strict=True)
     if penalty_metric not in _t.VALID_PENALTY_METRICS:
         raise ValueError(f"penalty_metric must be in {_t.VALID_PENALTY_METRICS}.")
     if penalty_blend_eta is not None:
@@ -181,7 +196,13 @@ def _assemble_regularization_terms(
     if gaussian_priors:
         kish_w = compute_kish_effective_sample_size(sample_w, w_len)
         w_eff = kish_w if effective_sample_size is None else float(effective_sample_size)
-        p_gp, q_gp = build_gaussian_prior_matrices(gaussian_priors, k, w_eff=w_eff, return_scale=scale)
+        p_gp, q_gp = build_gaussian_prior_matrices(
+            gaussian_priors,
+            k,
+            w_eff=w_eff,
+            default_sig_eps=def_sig,
+            return_scale=scale,
+        )
         p_reg, q_reg = p_reg + p_gp, q_reg + q_gp
     return p_reg, q_reg
 
@@ -200,6 +221,7 @@ def build_qp_matrices(
     penalty_sample_w: _t.FloatArray | None = None,
     turn_diag_weights: _t.FloatArray | None = None,
     gaussian_priors: Sequence[_t.GaussianLinearPrior] = (),
+    default_sig_eps: float | None = None,
     effective_sample_size: float | None = None,
     return_scale: float = 100.0,
     ridge_eps: float = 1e-12,
@@ -229,6 +251,7 @@ def build_qp_matrices(
         penalty_sample_w=penalty_sample_w,
         turn_diag_weights=turn_diag_weights,
         gaussian_priors=gaussian_priors,
+        default_sig_eps=default_sig_eps,
         effective_sample_size=effective_sample_size,
         return_scale=scale,
     )

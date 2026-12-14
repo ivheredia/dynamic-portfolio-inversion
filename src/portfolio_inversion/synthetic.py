@@ -184,18 +184,14 @@ def _build_structural_constraints(
     funded_mask: NDArray[np.bool_], equity_cap: float, overlay_cap: float
 ) -> _t.LinearConstraints:
     n_assets = int(funded_mask.shape[0])
-    eye_k = np.eye(n_assets, dtype=np.float64)
-    lower_neg = np.array([0.0] * _N_FUNDED + ([overlay_cap] if n_assets > _N_FUNDED else []), dtype=np.float64)
-    upper_pos = np.array(
-        [1.0, 1.0, 1.0, 1.0, 1.0, equity_cap] + ([overlay_cap] if n_assets > _N_FUNDED else []),
-        dtype=np.float64,
-    )
-    a_eq = funded_mask.astype(np.float64)[None, :]
-    return _t.LinearConstraints(
-        A_eq=a_eq,
-        b_eq=np.array([1.0], dtype=np.float64),
-        G_ineq=np.vstack([-eye_k, eye_k]),
-        h_ineq=np.concatenate([lower_neg, upper_pos]),
+    lower = [0.0] * _N_FUNDED + ([-overlay_cap] if n_assets > _N_FUNDED else [])
+    upper = [1.0, 1.0, 1.0, 1.0, 1.0, equity_cap] + ([overlay_cap] if n_assets > _N_FUNDED else [])
+    return _t.LinearConstraints.from_bounds(
+        n_assets,
+        lower=lower,
+        upper=upper,
+        funded_mask=funded_mask,
+        funded_sum=1.0,
     )
 
 

@@ -8,10 +8,8 @@ from dataclasses import dataclass
 from typing import Any, Final
 
 from portfolio_inversion import (
-    DynamicAdaptationConfig,
     SyntheticFundDataset,
     SyntheticMarketConfig,
-    build_dynamic_step_adapter,
     evaluate_weight_recovery,
     generate_synthetic_fund,
     invert_rolling,
@@ -42,17 +40,6 @@ def run_collinear_curve_benchmark(seed: int = _DEFAULT_SEED) -> tuple[SyntheticF
     """Run the three-estimator benchmark on a non-circular collinear synthetic multi-asset fund."""
     dataset = generate_synthetic_fund(SyntheticMarketConfig(seed=seed))
     true_eval = dataset.w_true_periods[dataset.eval_start_period :]
-    dynamic_cfg = DynamicAdaptationConfig(
-        window_days=_ROLLING_WINDOW_DAYS,
-        halflife_days=_ROLLING_HALFLIFE_DAYS,
-        block_days=_DYNAMIC_BLOCK_DAYS,
-    )
-    dynamic_adapter = build_dynamic_step_adapter(
-        dataset.constraints,
-        period_starts=dataset.period_starts,
-        period_ends=dataset.period_ends,
-        config=dynamic_cfg,
-    )
     specs: tuple[tuple[str, dict[str, Any]], ...] = (
         (
             "Classical Monthly RBSA (Sharpe 1992)",
@@ -78,14 +65,10 @@ def run_collinear_curve_benchmark(seed: int = _DEFAULT_SEED) -> tuple[SyntheticF
         (
             "Dynamic CovBlend + Huber + 2d Blocks",
             {
-                "window_days": dynamic_cfg.window_days,
-                "halflife_days": dynamic_cfg.halflife_days,
+                "window_days": _ROLLING_WINDOW_DAYS,
+                "halflife_days": _ROLLING_HALFLIFE_DAYS,
                 "warm_start_days": _WARM_START_DAYS,
-                "loss": "huber",
-                "penalty_metric": "cov_blend",
-                "block_days": dynamic_cfg.block_days,
-                "preserve_unblocked_kish": True,
-                "step_adapter": dynamic_adapter,
+                "block_days": _DYNAMIC_BLOCK_DAYS,
             },
         ),
     )

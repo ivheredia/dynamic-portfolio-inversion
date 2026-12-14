@@ -43,28 +43,30 @@ def invert_window(
     y_win: _t.FloatArray,
     constraints: _t.LinearConstraints,
     *,
+    halflife_days: float | None = None,
     loss: _t.WindowLossName = "huber",
-    solver: _t.QpSolverName = "clarabel",
     w_prev: _t.FloatArray | None = None,
     lam_turn: float = 0.0,
-    l1_turnover: float = 0.0,
-    delta_pct: float | _t.FloatArray | Sequence[float] | None = None,
-    sample_w: _t.FloatArray | None = None,
-    halflife_days: float | None = None,
-    gamma_prior: float = 0.0,
-    w_prior: _t.FloatArray | None = None,
-    penalty_metric: _t.PenaltyMetric = "isotropic",
+    penalty_metric: _t.PenaltyMetric = "cov_blend",
     penalty_blend_eta: float | None = None,
-    penalty_sample_w: _t.FloatArray | None = None,
-    turn_diag_weights: _t.FloatArray | None = None,
+    delta_pct: float | _t.FloatArray | Sequence[float] | None = None,
     gaussian_priors: Sequence[_t.GaussianLinearPrior] = (),
     conic_constraints: Sequence[_t.ConicRiskConstraint] = (),
+    sample_w: _t.FloatArray | None = None,
+    penalty_sample_w: _t.FloatArray | None = None,
+    turn_diag_weights: _t.FloatArray | None = None,
+    gamma_prior: float = 0.0,
+    w_prior: _t.FloatArray | None = None,
+    l1_turnover: float = 0.0,
     effective_sample_size: float | None = None,
+    solver: _t.QpSolverName = "clarabel",
     return_scale: float = 100.0,
 ) -> _t.WindowResult:
     """Invert aggregate portfolio returns over a single observation window under convex constraints."""
     if not isinstance(constraints, _t.LinearConstraints):
         raise ValueError("constraints must be a LinearConstraints instance.")
+    if penalty_metric not in _t.VALID_PENALTY_METRICS:
+        raise ValueError(f"penalty_metric must be in {_t.VALID_PENALTY_METRICS}.")
     k = constraints.n_assets
     x_arr = _t._require_matrix(X_win, "X_win", cols=k)
     w_len = int(x_arr.shape[0])
@@ -76,7 +78,6 @@ def invert_window(
     quad_extra = (
         lam > 0.0
         or bool(gaussian_priors)
-        or penalty_metric != "isotropic"
         or any(v is not None for v in (penalty_blend_eta, penalty_sample_w, turn_diag_weights))
     )
     _validate_window_options(
@@ -114,6 +115,14 @@ def invert_window(
             return_scale=scale,
         )
     elif loss == "l2":
+        def_sig = _hs._resolve_prior_default_sig_eps(
+            x_arr,
+            y_arr,
+            constraints,
+            sample_w=eff_sw,
+            priors=gaussian_priors,
+            return_scale=scale,
+        )
         p_mat, q_vec = _reg.build_qp_matrices(
             x_arr,
             y_arr,
@@ -127,6 +136,7 @@ def invert_window(
             penalty_sample_w=penalty_sample_w,
             turn_diag_weights=turn_diag_weights,
             gaussian_priors=gaussian_priors,
+            default_sig_eps=def_sig,
             effective_sample_size=effective_sample_size,
             return_scale=scale,
         )

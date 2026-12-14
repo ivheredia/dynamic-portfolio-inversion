@@ -534,6 +534,7 @@ def test_build_dynamic_step_adapter_break_gate_priors_and_edge_branches() -> Non
         assert spec.recompute_auto_huber_delta is True
         assert spec.gaussian_priors is not None
         assert len(spec.gaussian_priors) == 1
+        assert spec.gaussian_priors[0].sig_eps is not None
         is_brk = spec.gaussian_priors[0].weight_mult < 1.0
         recorded_regimes.append((ctx.step_index, spec.lam_turn, is_brk, spec.gaussian_priors[0].sig_eps))
         return spec

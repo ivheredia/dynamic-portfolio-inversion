@@ -48,6 +48,7 @@ def test_public_reexports_and_literal_registries() -> None:
     for symbol in (
         "PenaltyMetric",
         "QpSolverName",
+        "TurnoverPenaltySpec",
         "WindowLossName",
         "VALID_PENALTY_METRICS",
         "VALID_QP_SOLVERS",
@@ -1129,3 +1130,208 @@ def test_rolling_result_validation_single_and_multi_period() -> None:
         bad_case.update(bad_res)
         with pytest.raises(ValueError, match=match):
             RollingResult(**cast(Any, bad_case))
+
+
+def test_linear_constraints_from_bounds_ergonomics_and_fail_closed_validation() -> None:
+    # 1. Default standard 4-asset simplex
+    c_default = LinearConstraints.from_bounds(4)
+    assert c_default.n_assets == 4
+    np.testing.assert_array_equal(c_default.A_eq, np.ones((1, 4), dtype=np.float64))
+    np.testing.assert_array_equal(c_default.b_eq, np.array([1.0], dtype=np.float64))
+    np.testing.assert_array_equal(
+        c_default.G_ineq,
+        np.vstack([-np.eye(4, dtype=np.float64), np.eye(4, dtype=np.float64)]),
+    )
+    np.testing.assert_array_equal(
+        c_default.h_ineq,
+        np.concatenate([np.zeros(4, dtype=np.float64), np.ones(4, dtype=np.float64)]),
+    )
+    assert not any(np.signbit(v) for v in c_default.h_ineq[:4])
+
+    # 2. Funded sleeve + unfunded derivative overlay with sequence & ndarray inputs
+    c_overlay = LinearConstraints.from_bounds(
+        4,
+        lower=[0.0, 0.0, 0.0, -0.15],
+        upper=np.array([0.60, 0.60, 0.50, 0.15], dtype=np.float64),
+        funded_mask=[True, True, True, False],
+        funded_sum=1.0,
+    )
+    np.testing.assert_array_equal(c_overlay.A_eq, np.array([[1.0, 1.0, 1.0, 0.0]], dtype=np.float64))
+    np.testing.assert_array_equal(c_overlay.b_eq, np.array([1.0], dtype=np.float64))
+    assert c_overlay.max_violation(np.array([0.40, 0.35, 0.25, -0.10])) == pytest.approx(0.0, abs=1e-15)
+    assert c_overlay.max_violation(np.array([0.40, 0.35, 0.25, -0.20])) == pytest.approx(0.05, abs=1e-15)
+
+    # 3. Pure box constraints without equality (funded_sum=None, funded_mask=None)
+    c_box = LinearConstraints.from_bounds(3, lower=-0.25, upper=0.75, funded_sum=None)
+    assert c_box.A_eq.shape == (0, 3)
+    assert c_box.b_eq.shape == (0,)
+    assert c_box.max_violation(np.array([-0.25, 0.0, 0.75])) == pytest.approx(0.0, abs=1e-15)
+
+    # 4. Exact boundary sum feasibility (sum(lower[mask]) == funded_sum and sum(upper[mask]) == funded_sum)
+    c_tight_low = LinearConstraints.from_bounds(
+        3,
+        lower=[0.2, 0.3, -0.5],
+        upper=[0.5, 0.6, 0.5],
+        funded_mask=np.array([True, True, False], dtype=np.bool_),
+        funded_sum=0.5,
+    )
+    assert c_tight_low.max_violation(np.array([0.2, 0.3, 0.1])) == pytest.approx(0.0, abs=1e-15)
+
+    c_tight_high = LinearConstraints.from_bounds(2, lower=0.0, upper=[0.4, 0.6], funded_sum=1.0)
+    assert c_tight_high.max_violation(np.array([0.4, 0.6])) == pytest.approx(0.0, abs=1e-15)
+
+    # 5. Exact parity with generate_synthetic_fund().constraints
+    ds = pi.generate_synthetic_fund()
+    c_syn = LinearConstraints.from_bounds(
+        7,
+        lower=[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -0.15],
+        upper=[1.0, 1.0, 1.0, 1.0, 1.0, 0.45, 0.15],
+        funded_mask=ds.funded_mask,
+        funded_sum=1.0,
+    )
+    np.testing.assert_array_equal(c_syn.A_eq, ds.constraints.A_eq)
+    np.testing.assert_array_equal(c_syn.b_eq, ds.constraints.b_eq)
+    np.testing.assert_array_equal(c_syn.G_ineq, ds.constraints.G_ineq)
+    np.testing.assert_array_equal(c_syn.h_ineq, ds.constraints.h_ineq)
+
+    # 6. Fail-closed validations
+    with pytest.raises(ValueError, match="n_assets"):
+        LinearConstraints.from_bounds(0)
+    with pytest.raises(ValueError, match="n_assets"):
+        LinearConstraints.from_bounds(True)
+    for bad_bound in (
+        True,
+        np.nan,
+        np.inf,
+        "bad",
+        [0.0],
+        [True, 0.0],
+        [0.0, np.nan],
+        np.array(0.0),
+        np.zeros((2, 1)),
+        np.zeros(3),
+        np.array([True, False]),
+    ):
+        with pytest.raises(ValueError, match="lower"):
+            LinearConstraints.from_bounds(2, lower=cast(Any, bad_bound))
+        with pytest.raises(ValueError, match="upper"):
+            LinearConstraints.from_bounds(2, upper=cast(Any, bad_bound))
+
+    with pytest.raises(ValueError, match="lower must be <= upper"):
+        LinearConstraints.from_bounds(2, lower=[0.0, 0.6], upper=[1.0, 0.5])
+    with pytest.raises(ValueError, match="funded_mask must be None when funded_sum is None"):
+        LinearConstraints.from_bounds(2, funded_mask=[True, False], funded_sum=None)
+    with pytest.raises(ValueError, match="funded_sum"):
+        LinearConstraints.from_bounds(2, funded_sum=True)
+    with pytest.raises(ValueError, match="funded_sum"):
+        LinearConstraints.from_bounds(2, funded_sum=np.nan)
+
+    for bad_mask in (
+        "TF",
+        [True],
+        [1, 0],
+        ["True", "False"],
+        [False, False],
+        np.array([1, 0]),
+        np.ones((2, 1), dtype=np.bool_),
+        np.array([True], dtype=np.bool_),
+        np.zeros(2, dtype=np.bool_),
+    ):
+        with pytest.raises(ValueError, match="funded_mask"):
+            LinearConstraints.from_bounds(2, funded_mask=cast(Any, bad_mask))
+
+    with pytest.raises(ValueError, match="infeasible"):
+        LinearConstraints.from_bounds(3, lower=0.0, upper=0.30, funded_sum=1.0)
+    with pytest.raises(ValueError, match="infeasible"):
+        LinearConstraints.from_bounds(3, lower=0.40, upper=1.0, funded_sum=1.0)
+
+
+@given(
+    low_vec=hnp.arrays(np.float64, (4,), elements=st.floats(-0.3, 0.2, allow_nan=False, allow_infinity=False)),
+    span_vec=hnp.arrays(np.float64, (4,), elements=st.floats(0.05, 0.6, allow_nan=False, allow_infinity=False)),
+    alpha=st.floats(0.0, 1.0, allow_nan=False, allow_infinity=False),
+)
+def test_property_from_bounds_constructed_point_is_feasible(
+    low_vec: NDArray[np.float64],
+    span_vec: NDArray[np.float64],
+    alpha: float,
+) -> None:
+    up_vec = low_vec + span_vec
+    mask = np.array([True, True, True, False], dtype=np.bool_)
+    w_feas = (1.0 - alpha) * low_vec + alpha * up_vec
+    f_sum = float(np.sum(w_feas[mask]))
+    cons = LinearConstraints.from_bounds(4, lower=low_vec, upper=up_vec, funded_mask=mask, funded_sum=f_sum)
+    assert cons.max_violation(w_feas) <= 1e-12
+
+
+def test_gaussian_linear_prior_default_none_sig_eps_and_matrix_fail_closed() -> None:
+    p_auto = GaussianLinearPrior(
+        name="auto_duration",
+        a_vec=np.array([1.0, 3.0, 7.0], dtype=np.float64),
+        target=3.5,
+        sigma=0.25,
+    )
+    assert p_auto.sig_eps is None
+    assert p_auto.weight_mult == 1.0
+
+    p_exp = GaussianLinearPrior(
+        name="auto_duration",
+        a_vec=np.array([1.0, 3.0, 7.0], dtype=np.float64),
+        target=3.5,
+        sigma=0.25,
+        sig_eps=0.0025,
+    )
+    p_mat_auto, q_vec_auto = build_gaussian_prior_matrices(
+        [p_auto],
+        3,
+        w_eff=40.0,
+        default_sig_eps=0.0025,
+    )
+    p_mat_exp, q_vec_exp = build_gaussian_prior_matrices([p_exp], 3, w_eff=40.0)
+    assert np.array_equal(p_mat_auto, p_mat_exp)
+    assert np.array_equal(q_vec_auto, q_vec_exp)
+
+    # Mixed explicit + auto priors inside build_qp_matrices with explicit default_sig_eps
+    p_second_exp = GaussianLinearPrior(
+        name="cash_anchor",
+        a_vec=np.array([1.0, 0.0, 0.0], dtype=np.float64),
+        target=0.15,
+        sigma=0.05,
+        sig_eps=0.004,
+    )
+    x_win = np.full((12, 3), 0.005, dtype=np.float64)
+    y_win = np.full(12, 0.005, dtype=np.float64)
+    qp_p_mix, qp_q_mix = build_qp_matrices(
+        x_win,
+        y_win,
+        gaussian_priors=[p_auto, p_second_exp],
+        default_sig_eps=0.0025,
+    )
+    qp_p_ref, qp_q_ref = build_qp_matrices(
+        x_win,
+        y_win,
+        gaussian_priors=[p_exp, p_second_exp],
+    )
+    assert np.array_equal(qp_p_mix, qp_p_ref)
+    assert np.array_equal(qp_q_mix, qp_q_ref)
+
+    # Direct invocation without default_sig_eps fails closed (even when weight_mult == 0.0)
+    p_zero_auto = GaussianLinearPrior(
+        name="inactive_auto",
+        a_vec=np.array([0.0, 1.0, 0.0], dtype=np.float64),
+        target=0.2,
+        sigma=0.1,
+        sig_eps=None,
+        weight_mult=0.0,
+    )
+    with pytest.raises(ValueError, match="sig_eps=None"):
+        build_gaussian_prior_matrices([p_auto], 3, w_eff=40.0)
+    with pytest.raises(ValueError, match="sig_eps=None"):
+        build_gaussian_prior_matrices([p_zero_auto], 3, w_eff=40.0)
+    with pytest.raises(ValueError, match="sig_eps=None"):
+        build_qp_matrices(x_win, y_win, gaussian_priors=[p_auto])
+    for bad_def_sig in (0.0, -0.01, True, np.nan):
+        with pytest.raises(ValueError, match="default_sig_eps"):
+            build_gaussian_prior_matrices([p_exp], 3, w_eff=40.0, default_sig_eps=cast(Any, bad_def_sig))
+        with pytest.raises(ValueError, match="default_sig_eps"):
+            build_qp_matrices(x_win, y_win, default_sig_eps=cast(Any, bad_def_sig))

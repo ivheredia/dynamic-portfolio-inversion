@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 from typing import Any, cast
 
 import hypothesis.strategies as st
@@ -13,11 +14,13 @@ from numpy.typing import NDArray
 import portfolio_inversion as pi
 from portfolio_inversion import (
     ConicRiskConstraint,
+    DynamicAdaptationConfig,
     GaussianLinearPrior,
     LinearConstraints,
     RollingResult,
     RollingStepContext,
     RollingStepSpec,
+    build_dynamic_step_adapter,
     build_multiday_block_samples,
     build_qp_matrices,
     compute_kish_effective_sample_size,
@@ -571,3 +574,316 @@ def test_on_infeasible_policies_and_boundary_validations() -> None:
         invert_rolling(x_mat, y_vec, cons, on_infeasible=cast(Any, "ignore"))
     with pytest.raises(ValueError, match="step_adapter"):
         invert_rolling(x_mat, y_vec, cons, step_adapter=cast(Any, 123))
+
+
+def test_invert_rolling_ergonomic_defaults_lam_turn_auto_parity_and_validations() -> None:
+    sig = inspect.signature(invert_rolling)
+    kw_params = [name for name, p in sig.parameters.items() if p.kind == inspect.Parameter.KEYWORD_ONLY]
+    assert kw_params == [
+        "step_days",
+        "period_ends",
+        "period_starts",
+        "eval_start_period",
+        "window_days",
+        "halflife_days",
+        "block_days",
+        "loss",
+        "lam_turn",
+        "penalty_metric",
+        "penalty_blend_eta",
+        "delta_pct",
+        "gaussian_priors",
+        "conic_constraints",
+        "adaptation_config",
+        "step_adapter",
+        "warm_start_days",
+        "warm_start_ridge",
+        "warm_start_end",
+        "warm_start_constraints",
+        "w_init",
+        "track_start_period",
+        "gamma_prior",
+        "w_prior",
+        "l1_turnover",
+        "turn_diag_weights",
+        "preserve_unblocked_kish",
+        "on_infeasible",
+        "solver",
+        "return_scale",
+    ]
+    assert sig.parameters["lam_turn"].default == "auto"
+    assert sig.parameters["preserve_unblocked_kish"].default is True
+    assert sig.parameters["adaptation_config"].default is None
+
+    x_mat, y_vec, _ = _synthetic_panel(n_obs=252, n_assets=4, seed=2026)
+    cons = LinearConstraints.from_bounds(4)
+    starts = np.arange(12, dtype=np.int64) * 21
+    ends = starts + 21
+
+    # 1. Default lam_turn="auto" (adaptation_config=None) bit-for-bit parity with explicit build_dynamic_step_adapter
+    res_auto = invert_rolling(
+        x_mat,
+        y_vec,
+        cons,
+        period_starts=starts,
+        period_ends=ends,
+        eval_start_period=4,
+        window_days=84,
+        halflife_days=28.0,
+        block_days=2,
+        warm_start_days=84,
+    )
+    explicit_cfg = DynamicAdaptationConfig(window_days=84, halflife_days=28.0, block_days=2)
+    explicit_adapter = build_dynamic_step_adapter(
+        cons,
+        period_starts=starts,
+        period_ends=ends,
+        config=explicit_cfg,
+    )
+    res_explicit = invert_rolling(
+        x_mat,
+        y_vec,
+        cons,
+        period_starts=starts,
+        period_ends=ends,
+        eval_start_period=4,
+        window_days=84,
+        halflife_days=28.0,
+        block_days=2,
+        warm_start_days=84,
+        lam_turn=0.0,
+        step_adapter=explicit_adapter,
+        preserve_unblocked_kish=True,
+    )
+    assert np.array_equal(res_auto.weights, res_explicit.weights)
+    assert np.array_equal(res_auto.oos_y_hat, res_explicit.oos_y_hat)
+
+    # 2. Explicit adaptation_config with lam_turn="auto" bit-for-bit parity
+    custom_cfg = DynamicAdaptationConfig(
+        window_days=63,
+        halflife_days=21.0,
+        warm_start_days=42,
+        block_days=2,
+        cv_recalibration_stride=3,
+        cv_lookback_periods=6,
+        min_cv_train_periods=3,
+        lam_grid=(0.20, 0.80),
+        eta_grid=(0.05, 0.25),
+        enable_break_gate=False,
+    )
+    res_cfg_auto = invert_rolling(
+        x_mat,
+        y_vec,
+        cons,
+        step_days=21,
+        eval_start_period=4,
+        window_days=63,
+        halflife_days=21.0,
+        block_days=2,
+        adaptation_config=custom_cfg,
+        warm_start_days=84,
+    )
+    custom_adapter = build_dynamic_step_adapter(
+        cons,
+        period_starts=starts,
+        period_ends=ends,
+        config=custom_cfg,
+    )
+    res_cfg_exp = invert_rolling(
+        x_mat,
+        y_vec,
+        cons,
+        step_days=21,
+        eval_start_period=4,
+        window_days=63,
+        halflife_days=21.0,
+        block_days=2,
+        lam_turn=0.0,
+        step_adapter=custom_adapter,
+        warm_start_days=84,
+    )
+    assert np.array_equal(res_cfg_auto.weights, res_cfg_exp.weights)
+
+    # 3. GaussianLinearPrior(..., sig_eps=None) works seamlessly inside invert_rolling
+    prior_auto = GaussianLinearPrior(
+        name="duration_tilt",
+        a_vec=np.array([0.5, 2.0, 4.0, 7.0], dtype=np.float64),
+        target=3.0,
+        sigma=0.35,
+    )
+    res_prior_auto = invert_rolling(
+        x_mat,
+        y_vec,
+        cons,
+        step_days=21,
+        eval_start_period=4,
+        window_days=63,
+        halflife_days=21.0,
+        block_days=2,
+        gaussian_priors=(prior_auto,),
+        warm_start_days=84,
+    )
+    assert len(res_prior_auto.prior_tensions_per_period) == 8
+    assert all("duration_tilt" in d for d in res_prior_auto.prior_tensions_per_period)
+
+    # 4. preserve_unblocked_kish=True respects custom X_fit design matrix when effective_sample_size=None
+    def _stacked_x_fit_adapter(ctx: RollingStepContext) -> RollingStepSpec:
+        x_1d = ctx.X_history[-42:]
+        y_1d = ctx.y_history[-42:]
+        sw_1d = compute_sample_weights(len(x_1d), halflife_days=21.0)
+        x_2d, y_2d, sw_2d = build_multiday_block_samples(x_1d, y_1d, block_days=2, sample_w=sw_1d)
+        return RollingStepSpec(
+            X_fit=np.vstack([x_1d, x_2d]),
+            y_fit=np.concatenate([y_1d, y_2d]),
+            sample_w=np.concatenate([0.5 * sw_1d, 0.5 * sw_2d]),
+            lam_turn=0.35,
+            gaussian_priors=(
+                GaussianLinearPrior(
+                    name="anchor",
+                    a_vec=np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float64),
+                    target=0.25,
+                    sigma=0.10,
+                    sig_eps=0.002,
+                ),
+            ),
+            effective_sample_size=None,
+        )
+
+    res_xfit_true = invert_rolling(
+        x_mat[:126],
+        y_vec[:126],
+        cons,
+        step_days=21,
+        eval_start_period=2,
+        window_days=42,
+        halflife_days=21.0,
+        warm_start_days=42,
+        step_adapter=_stacked_x_fit_adapter,
+        preserve_unblocked_kish=True,
+    )
+    res_xfit_false = invert_rolling(
+        x_mat[:126],
+        y_vec[:126],
+        cons,
+        step_days=21,
+        eval_start_period=2,
+        window_days=42,
+        halflife_days=21.0,
+        warm_start_days=42,
+        step_adapter=_stacked_x_fit_adapter,
+        preserve_unblocked_kish=False,
+    )
+    assert np.array_equal(res_xfit_true.weights, res_xfit_false.weights)
+
+    # 5. Fail-closed validation for lam_turn and adaptation_config
+    for bad_lam in ("dynamic", "", True, -0.05, np.nan, None):
+        with pytest.raises(ValueError, match="lam_turn"):
+            invert_rolling(x_mat, y_vec, cons, lam_turn=cast(Any, bad_lam))
+
+    with pytest.raises(ValueError, match="adaptation_config"):
+        invert_rolling(x_mat, y_vec, cons, adaptation_config=cast(Any, "invalid_cfg"))
+    with pytest.raises(ValueError, match="adaptation_config"):
+        invert_rolling(x_mat, y_vec, cons, lam_turn=0.5, adaptation_config=custom_cfg)
+    with pytest.raises(ValueError, match="adaptation_config"):
+        invert_rolling(
+            x_mat,
+            y_vec,
+            cons,
+            lam_turn="auto",
+            adaptation_config=custom_cfg,
+            step_adapter=lambda _ctx: RollingStepSpec(),
+        )
+    with pytest.raises(ValueError, match="adaptation_config"):
+        invert_rolling(
+            x_mat,
+            y_vec,
+            cons,
+            loss="l2",
+            lam_turn="auto",
+            l1_turnover=0.05,
+            adaptation_config=custom_cfg,
+        )
+
+
+@settings(max_examples=20, deadline=None)
+@given(
+    seed=st.integers(min_value=0, max_value=20_000),
+    block_days=st.sampled_from([1, 2]),
+    use_custom_cfg=st.booleans(),
+    use_auto_prior=st.booleans(),
+)
+def test_invert_rolling_lam_turn_auto_hypothesis_strict_causal_prefix_invariance(
+    seed: int,
+    block_days: int,
+    use_custom_cfg: bool,
+    use_auto_prior: bool,
+) -> None:
+    step = 10
+    n_periods_a = 9
+    n_periods_b = 11
+    n_assets = 3
+    rng = np.random.default_rng(seed)
+    x_full = rng.normal(0.0, 0.011, size=(n_periods_b * step, n_assets))
+    w_a = np.array([0.5, 0.3, 0.2], dtype=np.float64)
+    w_b = np.array([0.15, 0.25, 0.60], dtype=np.float64)
+    y_full = np.concatenate([x_full[: 5 * step] @ w_a, x_full[5 * step :] @ w_b]) + rng.normal(
+        0.0, 0.0008, size=n_periods_b * step
+    )
+    cons = LinearConstraints.from_bounds(n_assets)
+
+    cutoff_periods = 7
+    cutoff_day = cutoff_periods * step
+    x_a = x_full[: n_periods_a * step].copy()
+    y_a = y_full[: n_periods_a * step].copy()
+    x_b = x_full.copy()
+    y_b = y_full.copy()
+    x_b[cutoff_day:] = -4.0 * x_b[cutoff_day:] + 30.0
+    y_b[cutoff_day:] = -4.0 * y_b[cutoff_day:] - 30.0
+
+    cfg = (
+        DynamicAdaptationConfig(
+            window_days=30,
+            halflife_days=15.0,
+            warm_start_days=20,
+            block_days=block_days,
+            cv_recalibration_stride=2,
+            cv_lookback_periods=5,
+            min_cv_train_periods=2,
+            lam_grid=(0.25, 0.75),
+            eta_grid=(0.05, 0.20),
+            break_window_days=20,
+        )
+        if use_custom_cfg
+        else None
+    )
+    priors = (
+        (
+            GaussianLinearPrior(
+                name="auto_p",
+                a_vec=np.array([1.0, -1.0, 0.0], dtype=np.float64),
+                target=0.10,
+                sigma=0.25,
+                sig_eps=None,
+            ),
+        )
+        if use_auto_prior
+        else ()
+    )
+
+    eval_start = 3
+    common_kwargs: dict[str, Any] = {
+        "step_days": step,
+        "eval_start_period": eval_start,
+        "window_days": 30,
+        "halflife_days": 15.0,
+        "block_days": block_days,
+        "lam_turn": "auto",
+        "gaussian_priors": priors,
+        "adaptation_config": cfg,
+        "warm_start_days": 30,
+    }
+    res_a = invert_rolling(x_a, y_a, cons, **common_kwargs)
+    res_b = invert_rolling(x_b, y_b, cons, **common_kwargs)
+    prefix_eval_count = cutoff_periods - eval_start
+    max_diff = float(np.max(np.abs(res_a.weights[:prefix_eval_count] - res_b.weights[:prefix_eval_count])))
+    assert max_diff == 0.0

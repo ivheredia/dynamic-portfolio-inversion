@@ -32,6 +32,35 @@ _SCIPY_FEAS_GUARD: Final[float] = 1e-4
 _SMOOTH_EPS: Final[float] = 1e-16
 _SLACK_PAD: Final[float] = 0.5
 _HUBER_EPIGRAPH_BLOCKS: Final[int] = 3
+_PRIOR_REF_RIDGE_GAMMA: Final[float] = 1e-4
+_PRIOR_SIG_EPS_FLOOR: Final[float] = 1e-6
+
+
+def _resolve_prior_default_sig_eps(
+    x_arr: _t.FloatArray,
+    y_arr: _t.FloatArray,
+    constraints: _t.LinearConstraints,
+    *,
+    sample_w: _t.FloatArray | None,
+    priors: Sequence[_t.GaussianLinearPrior],
+    return_scale: float,
+) -> float | None:
+    for prior in _t._require_seq(priors, "gaussian_priors"):
+        if not isinstance(prior, _t.GaussianLinearPrior):
+            raise ValueError("gaussian_priors must contain GaussianLinearPrior instances.")
+    if not any(p.sig_eps is None for p in priors):
+        return None
+    p_ref, q_ref = _reg.build_qp_matrices(
+        x_arr,
+        y_arr,
+        sample_w=sample_w,
+        gamma_prior=_PRIOR_REF_RIDGE_GAMMA,
+        return_scale=return_scale,
+    )
+    w_ref = _qp.solve_qp_clarabel(p_ref, q_ref, constraints)
+    res = y_arr - x_arr @ w_ref
+    mad = float(np.median(np.abs(res - float(np.median(res)))))
+    return float(max(NORMAL_CONSISTENT_MAD_FACTOR * mad, _PRIOR_SIG_EPS_FLOOR))
 
 
 @dataclass(frozen=True, slots=True)
@@ -549,6 +578,14 @@ def solve_huber_socp_clarabel(
     )
     w_init = np.full(k, 1.0 / k) if w_prev is None else _t._require_vector(w_prev, "w_prev", k)
     huber_lin = 2.0 * resolve_huber_delta(x_arr, y_arr, w_init, delta_pct, return_scale=scale) * sw
+    def_sig = _resolve_prior_default_sig_eps(
+        x_arr,
+        y_arr,
+        constraints,
+        sample_w=sw,
+        priors=gaussian_priors,
+        return_scale=scale,
+    )
     xs = x_arr * scale
     ys = y_arr * scale
     p_top, q_w = _reg._assemble_regularization_terms(
@@ -564,6 +601,7 @@ def solve_huber_socp_clarabel(
         penalty_sample_w=penalty_sample_w,
         turn_diag_weights=turn_diag_weights,
         gaussian_priors=gaussian_priors,
+        default_sig_eps=def_sig,
         effective_sample_size=effective_sample_size,
         return_scale=scale,
     )

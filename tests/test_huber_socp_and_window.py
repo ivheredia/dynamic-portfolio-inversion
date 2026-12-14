@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import sys
 from types import SimpleNamespace
 from typing import Any, cast
@@ -405,7 +406,7 @@ def test_invert_window_full_dispatch_and_diagnostics() -> None:
     assert np.allclose(res_l1.weights, w_l1_direct, atol=1e-13)
     assert res_l1.effective_sample_size == float(n_obs)
 
-    # 3. L2 + SOCP (clarabel & scipy_slsqp)
+    # 3. L2 + SOCP (clarabel & scipy_slsqp under explicit isotropic and default cov_blend)
     res_l2_socp_c = invert_window(
         x_win,
         y_clean,
@@ -414,6 +415,7 @@ def test_invert_window_full_dispatch_and_diagnostics() -> None:
         solver="clarabel",
         w_prev=w_prev,
         lam_turn=0.2,
+        penalty_metric="isotropic",
         conic_constraints=[cone],
         effective_sample_size=45.0,
     )
@@ -425,12 +427,37 @@ def test_invert_window_full_dispatch_and_diagnostics() -> None:
         solver="scipy_slsqp",
         w_prev=w_prev,
         lam_turn=0.2,
+        penalty_metric="isotropic",
         conic_constraints=[cone],
         effective_sample_size=45.0,
     )
     assert res_l2_socp_c.conic_diagnostics is not None
     assert res_l2_socp_c.effective_sample_size == 45.0
     assert float(np.max(np.abs(res_l2_socp_c.weights - res_l2_socp_s.weights))) <= 1e-5
+
+    res_cb_socp_c = invert_window(
+        x_win,
+        y_clean,
+        constraints,
+        loss="l2",
+        solver="clarabel",
+        w_prev=w_prev,
+        lam_turn=0.2,
+        conic_constraints=[cone],
+        effective_sample_size=45.0,
+    )
+    res_cb_socp_s = invert_window(
+        x_win,
+        y_clean,
+        constraints,
+        loss="l2",
+        solver="scipy_slsqp",
+        w_prev=w_prev,
+        lam_turn=0.2,
+        conic_constraints=[cone],
+        effective_sample_size=45.0,
+    )
+    assert float(np.max(np.abs(res_cb_socp_c.weights - res_cb_socp_s.weights))) <= 3e-5
 
     # 4. Huber + SOCP + per-observation delta vector + explicit sample_w
     sw_explicit = compute_sample_weights(n_obs, halflife_days=20.0)
@@ -695,3 +722,193 @@ def test_resolve_huber_delta_exact_zero_ulp_parenthesization() -> None:
         resolved = resolve_huber_delta(x, y, w, None)
         assert float(resolved[0]) == expected
         assert np.all(resolved == expected)
+
+
+def test_invert_window_ergonomic_defaults_param_order_and_auto_sig_eps_priors() -> None:
+    sig = inspect.signature(invert_window)
+    kw_params = [name for name, p in sig.parameters.items() if p.kind == inspect.Parameter.KEYWORD_ONLY]
+    assert kw_params == [
+        "halflife_days",
+        "loss",
+        "w_prev",
+        "lam_turn",
+        "penalty_metric",
+        "penalty_blend_eta",
+        "delta_pct",
+        "gaussian_priors",
+        "conic_constraints",
+        "sample_w",
+        "penalty_sample_w",
+        "turn_diag_weights",
+        "gamma_prior",
+        "w_prior",
+        "l1_turnover",
+        "effective_sample_size",
+        "solver",
+        "return_scale",
+    ]
+    assert sig.parameters["penalty_metric"].default == "cov_blend"
+    assert sig.parameters["loss"].default == "huber"
+
+    x_win, y_clean, _w_true, w_prev = _synthetic_factor_window()
+    n_obs, k_assets = x_win.shape
+    constraints = LinearConstraints.from_bounds(k_assets, lower=0.0, upper=0.55)
+
+    # Default penalty_metric="cov_blend" matches explicit penalty_metric="cov_blend"
+    res_def_metric = invert_window(x_win, y_clean, constraints, w_prev=w_prev, lam_turn=0.35)
+    res_exp_metric = invert_window(
+        x_win,
+        y_clean,
+        constraints,
+        w_prev=w_prev,
+        lam_turn=0.35,
+        penalty_metric="cov_blend",
+    )
+    assert np.array_equal(res_def_metric.weights, res_exp_metric.weights)
+
+    # Invalid penalty_metric always fails closed (both regular solve and l1_turnover > 0 path)
+    with pytest.raises(ValueError, match="penalty_metric"):
+        invert_window(x_win, y_clean, constraints, penalty_metric=cast(Any, "invalid_metric"))
+    with pytest.raises(ValueError, match="penalty_metric"):
+        invert_window(
+            x_win,
+            y_clean,
+            constraints,
+            loss="l2",
+            w_prev=w_prev,
+            l1_turnover=0.4,
+            penalty_metric=cast(Any, "invalid_metric"),
+        )
+
+    # Auto-scaled GaussianLinearPrior(..., sig_eps=None) across L2, Huber, solve_huber_clarabel, solve_huber_socp_clarabel
+    sw = compute_sample_weights(n_obs, halflife_days=25.0)
+    p_ref, q_ref = build_qp_matrices(x_win, y_clean, sample_w=sw, gamma_prior=1e-4, return_scale=100.0)
+    w_ref = solve_qp_clarabel(p_ref, q_ref, constraints)
+    res_ref = y_clean - x_win @ w_ref
+    expected_sig_eps = float(
+        max(NORMAL_CONSISTENT_MAD_FACTOR * float(np.median(np.abs(res_ref - float(np.median(res_ref))))), 1e-6)
+    )
+
+    prior_auto = GaussianLinearPrior(
+        name="head_pair",
+        a_vec=np.array([1.0, 1.0, 0.0, 0.0, 0.0], dtype=np.float64),
+        target=0.45,
+        sigma=0.06,
+    )
+    prior_exp = GaussianLinearPrior(
+        name="head_pair",
+        a_vec=np.array([1.0, 1.0, 0.0, 0.0, 0.0], dtype=np.float64),
+        target=0.45,
+        sigma=0.06,
+        sig_eps=expected_sig_eps,
+    )
+
+    res_l2_auto = invert_window(
+        x_win,
+        y_clean,
+        constraints,
+        halflife_days=25.0,
+        loss="l2",
+        w_prev=w_prev,
+        lam_turn=0.2,
+        gaussian_priors=[prior_auto],
+    )
+    res_l2_exp = invert_window(
+        x_win,
+        y_clean,
+        constraints,
+        halflife_days=25.0,
+        loss="l2",
+        w_prev=w_prev,
+        lam_turn=0.2,
+        gaussian_priors=[prior_exp],
+    )
+    assert np.array_equal(res_l2_auto.weights, res_l2_exp.weights)
+
+    res_hub_auto = invert_window(
+        x_win,
+        y_clean,
+        constraints,
+        halflife_days=25.0,
+        loss="huber",
+        w_prev=w_prev,
+        lam_turn=0.2,
+        gaussian_priors=[prior_auto],
+    )
+    res_hub_exp = invert_window(
+        x_win,
+        y_clean,
+        constraints,
+        halflife_days=25.0,
+        loss="huber",
+        w_prev=w_prev,
+        lam_turn=0.2,
+        gaussian_priors=[prior_exp],
+    )
+    assert np.array_equal(res_hub_auto.weights, res_hub_exp.weights)
+
+    w_hc_auto = solve_huber_clarabel(
+        x_win,
+        y_clean,
+        constraints,
+        w_prev=w_prev,
+        lam_turn=0.2,
+        sample_w=sw,
+        penalty_metric="cov_blend",
+        gaussian_priors=[prior_auto],
+    )
+    w_hc_exp = solve_huber_clarabel(
+        x_win,
+        y_clean,
+        constraints,
+        w_prev=w_prev,
+        lam_turn=0.2,
+        sample_w=sw,
+        penalty_metric="cov_blend",
+        gaussian_priors=[prior_exp],
+    )
+    assert np.array_equal(w_hc_auto, w_hc_exp)
+
+    cone = ConicRiskConstraint(L_factor=0.5 * np.eye(k_assets, dtype=np.float64), sigma_cap=0.80)
+    w_hs_auto, _ = solve_huber_socp_clarabel(
+        x_win,
+        y_clean,
+        constraints,
+        w_prev=w_prev,
+        lam_turn=0.2,
+        conic_constraints=[cone],
+        sample_w=sw,
+        penalty_metric="cov_blend",
+        gaussian_priors=[prior_auto],
+    )
+    w_hs_exp, _ = solve_huber_socp_clarabel(
+        x_win,
+        y_clean,
+        constraints,
+        w_prev=w_prev,
+        lam_turn=0.2,
+        conic_constraints=[cone],
+        sample_w=sw,
+        penalty_metric="cov_blend",
+        gaussian_priors=[prior_exp],
+    )
+    assert np.array_equal(w_hs_auto, w_hs_exp)
+
+    # Zero-residual window triggers clean 1e-6 floor on auto-resolved sig_eps
+    y_zero_res = x_win @ np.full(k_assets, 1.0 / k_assets, dtype=np.float64)
+    prior_floor = GaussianLinearPrior(
+        name="head_pair",
+        a_vec=np.array([1.0, 1.0, 0.0, 0.0, 0.0], dtype=np.float64),
+        target=0.45,
+        sigma=0.06,
+        sig_eps=1e-6,
+    )
+    res_floor_auto = invert_window(x_win, y_zero_res, constraints, loss="l2", gaussian_priors=[prior_auto])
+    res_floor_exp = invert_window(x_win, y_zero_res, constraints, loss="l2", gaussian_priors=[prior_floor])
+    assert np.array_equal(res_floor_auto.weights, res_floor_exp.weights)
+
+    # Non-GaussianLinearPrior entries fail closed
+    with pytest.raises(ValueError, match="gaussian_priors"):
+        invert_window(x_win, y_clean, constraints, loss="l2", gaussian_priors=cast(Any, ["not_a_prior"]))
+    with pytest.raises(ValueError, match="gaussian_priors"):
+        solve_huber_clarabel(x_win, y_clean, constraints, gaussian_priors=cast(Any, "not_a_seq"))

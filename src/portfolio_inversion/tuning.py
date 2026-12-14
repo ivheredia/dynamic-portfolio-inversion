@@ -8,10 +8,10 @@ from typing import Final
 
 import numpy as np
 
+from portfolio_inversion import _rolling_core as _rc
 from portfolio_inversion import diagnostics as _diag
 from portfolio_inversion import huber_socp as _hs
 from portfolio_inversion import types as _t
-from portfolio_inversion.rolling import _resolve_period_grid, invert_rolling
 
 _DEFAULT_LAM_GRID: Final[tuple[float, ...]] = (0.35, 0.65, 1.05)
 _DEFAULT_ETA_GRID: Final[tuple[float, ...]] = (0.04, 0.12, 0.25)
@@ -191,7 +191,7 @@ def select_regularization_oos_cv(
     min_train = _t._require_int(min_train_periods, "min_train_periods", 1)
     lam_tuple = _validate_grid(lam_grid, "lam_grid", low=0.0)
     eta_tuple = _validate_grid(eta_grid, "eta_grid", low=0.0, high=1.0)
-    grid = _resolve_period_grid(
+    grid = _rc._resolve_period_grid(
         total_obs=total_obs,
         step_days=step_days,
         period_ends=period_ends,
@@ -215,7 +215,7 @@ def select_regularization_oos_cv(
     candidate_residuals: list[tuple[float, float, _t.FloatArray]] = []
     for lam_val in lam_tuple:
         for eta_val in eta_tuple:
-            roll_res = invert_rolling(
+            roll_res = _rc._invert_rolling_fixed(
                 x_arr,
                 y_arr,
                 constraints,
@@ -379,16 +379,19 @@ def build_dynamic_step_adapter(
         _recalibrate_cv_if_due(state, ctx, constraints, starts=starts, ends=ends, cfg=cfg)
         state.steps_since_cv += 1
         lam_step, is_break_regime = _evaluate_break_gate(state, ctx, cfg=cfg)
-        priors: tuple[_t.GaussianLinearPrior, ...] = ()
-        if prior_builder is not None and ctx.w_prev is not None:
-            win_start = max(0, ctx.period_end - cfg.window_days)
-            sig_eps_t = estimate_rolling_residual_scale(
-                ctx.X_history[win_start : ctx.period_end],
-                ctx.y_history[win_start : ctx.period_end],
-                ctx.w_prev,
-                block_days=cfg.block_days,
-            )
-            priors = tuple(prior_builder(ctx, sig_eps_t, is_break_regime))
+        priors: tuple[_t.GaussianLinearPrior, ...] | None = None
+        if prior_builder is not None:
+            if ctx.w_prev is None:
+                priors = ()
+            else:
+                win_start = max(0, ctx.period_end - cfg.window_days)
+                sig_eps_t = estimate_rolling_residual_scale(
+                    ctx.X_history[win_start : ctx.period_end],
+                    ctx.y_history[win_start : ctx.period_end],
+                    ctx.w_prev,
+                    block_days=cfg.block_days,
+                )
+                priors = tuple(prior_builder(ctx, sig_eps_t, is_break_regime))
         return _t.RollingStepSpec(
             lam_turn=lam_step,
             penalty_blend_eta=state.current_eta,

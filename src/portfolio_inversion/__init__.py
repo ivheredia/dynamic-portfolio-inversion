@@ -41,6 +41,7 @@ from portfolio_inversion.types import (
     RollingStepContext,
     RollingStepSpec,
     StepAdapter,
+    TurnoverPenaltySpec,
     WindowLossName,
     WindowResult,
 )
@@ -91,6 +92,7 @@ __all__ = [
     "StepAdapter",
     "SyntheticFundDataset",
     "SyntheticMarketConfig",
+    "TurnoverPenaltySpec",
     "WeightRecoveryMetrics",
     "WindowLossName",
     "WindowResult",
