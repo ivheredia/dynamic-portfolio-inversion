@@ -369,7 +369,7 @@ def invert_rolling(
                 gamma_prior=_pick(spec.gamma_prior, gamma_prior),
                 w_prior=_pick(spec.w_prior, w_prior),
                 penalty_metric=penalty_metric,
-                penalty_blend_eta=penalty_blend_eta,
+                penalty_blend_eta=_pick(spec.penalty_blend_eta, penalty_blend_eta),
                 turn_diag_weights=_pick(spec.turn_diag_weights, turn_diag_weights),
                 gaussian_priors=_pick(spec.gaussian_priors, gaussian_priors),
                 conic_constraints=_pick(spec.conic_constraints, conic_constraints),

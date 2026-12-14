@@ -8,8 +8,10 @@ from dataclasses import dataclass
 from typing import Any, Final
 
 from portfolio_inversion import (
+    DynamicAdaptationConfig,
     SyntheticFundDataset,
     SyntheticMarketConfig,
+    build_dynamic_step_adapter,
     evaluate_weight_recovery,
     generate_synthetic_fund,
     invert_rolling,
@@ -20,6 +22,7 @@ _ROLLING_WINDOW_DAYS: Final[int] = 126
 _ROLLING_HALFLIFE_DAYS: Final[float] = 35.0
 _WARM_START_DAYS: Final[int] = 252
 _ISOTROPIC_LAM_TURN: Final[float] = 0.25
+_DYNAMIC_BLOCK_DAYS: Final[int] = 2
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,10 +38,21 @@ class BenchmarkRow:
     median_solve_ms: float
 
 
-def run_collinear_curve_benchmark(seed: int = 2026) -> tuple[SyntheticFundDataset, tuple[BenchmarkRow, ...]]:
+def run_collinear_curve_benchmark(seed: int = _DEFAULT_SEED) -> tuple[SyntheticFundDataset, tuple[BenchmarkRow, ...]]:
     """Run the three-estimator benchmark on a non-circular collinear synthetic multi-asset fund."""
     dataset = generate_synthetic_fund(SyntheticMarketConfig(seed=seed))
     true_eval = dataset.w_true_periods[dataset.eval_start_period :]
+    dynamic_cfg = DynamicAdaptationConfig(
+        window_days=_ROLLING_WINDOW_DAYS,
+        halflife_days=_ROLLING_HALFLIFE_DAYS,
+        block_days=_DYNAMIC_BLOCK_DAYS,
+    )
+    dynamic_adapter = build_dynamic_step_adapter(
+        dataset.constraints,
+        period_starts=dataset.period_starts,
+        period_ends=dataset.period_ends,
+        config=dynamic_cfg,
+    )
     specs: tuple[tuple[str, dict[str, Any]], ...] = (
         (
             "Classical Monthly RBSA (Sharpe 1992)",
@@ -64,13 +78,14 @@ def run_collinear_curve_benchmark(seed: int = 2026) -> tuple[SyntheticFundDatase
         (
             "Dynamic CovBlend + Huber + 2d Blocks",
             {
-                "window_days": _ROLLING_WINDOW_DAYS,
-                "halflife_days": _ROLLING_HALFLIFE_DAYS,
+                "window_days": dynamic_cfg.window_days,
+                "halflife_days": dynamic_cfg.halflife_days,
                 "warm_start_days": _WARM_START_DAYS,
                 "loss": "huber",
-                "lam_turn": 1.0,
                 "penalty_metric": "cov_blend",
-                "block_days": 2,
+                "block_days": dynamic_cfg.block_days,
+                "preserve_unblocked_kish": True,
+                "step_adapter": dynamic_adapter,
             },
         ),
     )

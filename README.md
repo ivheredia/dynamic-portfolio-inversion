@@ -147,9 +147,9 @@ The executable script [`examples/collinear_curve_benchmark.py`](examples/colline
 
 | Method | Weight MAE (pp) | Weight RMSE (pp) | Mean L1 Turnover (pp) | OOS Adj. R2 | OOS TE (bps) |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| Classical Monthly RBSA (Sharpe 1992) | 10.02 | 13.04 | 71.83 | 0.7906 | 15.33 |
-| Rolling EWMA + Isotropic Turnover QP | 5.24 | 6.87 | 5.16 | 0.8160 | 14.38 |
-| Dynamic CovBlend + Huber + 2d Blocks | 4.39 | 5.30 | 3.92 | 0.8081 | 14.69 |
+| Classical Monthly RBSA (Sharpe 1992) | 6.43 | 9.34 | 57.90 | 0.9282 | 10.51 |
+| Rolling EWMA + Isotropic Turnover QP | 2.76 | 3.32 | 3.56 | 0.9366 | 9.88 |
+| Dynamic CovBlend + Huber + 2d Blocks | 2.27 | 2.95 | 2.95 | 0.9347 | 10.03 |
 
 ![Collinear Yield-Curve Factor Correlations and Signed RMS Weight-Error Coupling](docs/assets/fig2_collinearity_and_error_correlations.svg)
 
