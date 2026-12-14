@@ -8,6 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
+import benchmarks
 from benchmarks.studies_ablation_and_collinearity import (
     DURATION_PROXY_YEARS,
     DURATION_TRUE_YEARS,
@@ -21,6 +22,23 @@ from benchmarks.studies_ablation_and_collinearity import (
     invert_with_lagged_duration_prior,
     run_ablation_study,
     run_collinearity_and_overlay_study,
+)
+from benchmarks.studies_microstructure_and_breaks import (
+    BreakDetectorRow,
+    BreakPowerStudyResult,
+    KishStackingComparison,
+    MicrostructureStudyResult,
+    StalePricingRow,
+    run_break_detector_study,
+    run_microstructure_and_kish_study,
+)
+from benchmarks.studies_socp_and_solvers import (
+    LatencyGridCell,
+    SocpCrisisStudyResult,
+    SolverBenchmarkResult,
+    SolverParityRow,
+    run_socp_crisis_study,
+    run_solver_parity_and_scaling_study,
 )
 from portfolio_inversion import (
     SyntheticFundDataset,
@@ -195,3 +213,164 @@ def test_study2_kappa_sweep_and_zero_overlay_clamp() -> None:
         assert isinstance(z_row, ZeroOverlayClampRow)
         assert z_row.clamped_fx_mae_pp == 0.0
         assert z_row.unclamped_fx_mae_pp > 0.25
+
+
+def test_study3_stale_pricing_mag2_failure_and_kish_dilution() -> None:
+    res = run_microstructure_and_kish_study(n_seeds=3, base_seed=2026)
+    assert isinstance(res, MicrostructureStudyResult)
+    assert res.n_seeds == 3
+    assert res.base_seed == 2026
+    assert len(res.stale_rows) == 4
+    assert tuple(r.stale_fraction for r in res.stale_rows) == (0.00, 0.15, 0.30, 0.45)
+
+    for row in res.stale_rows:
+        assert isinstance(row, StalePricingRow)
+        assert row.huber_2d_curve_mae_pp < row.l2_1d_curve_mae_pp
+        assert row.huber_2d_curve_mae_pp < row.mag2_neg_ctrl_curve_mae_pp
+        assert row.mag2_neg_ctrl_curve_mae_pp > row.l2_1d_curve_mae_pp
+        assert row.mag2_neg_ctrl_turnover_pp > row.l2_1d_turnover_pp
+
+    biases_1d = [r.l2_1d_short_rate_bias_pp for r in res.stale_rows]
+    assert all(biases_1d[idx] < biases_1d[idx + 1] for idx in range(len(biases_1d) - 1))
+
+    row_45 = res.stale_rows[-1]
+    assert row_45.stale_fraction == 0.45
+    assert row_45.l2_1d_short_rate_bias_pp > 10.0
+    assert abs(row_45.huber_2d_short_rate_bias_pp) < abs(row_45.l2_1d_short_rate_bias_pp)
+
+    kish = res.kish_comparison
+    assert isinstance(kish, KishStackingComparison)
+    assert kish.window_days == 126
+    assert kish.stacked_row_count == 251
+    assert 84.0 <= kish.unblocked_1d_kish <= 87.0
+    assert 169.0 <= kish.naive_stacked_kish <= 173.0
+    ratio = kish.naive_stacked_kish / kish.preserved_unblocked_kish
+    assert 1.95 <= ratio <= 2.02
+    assert 0.49 <= kish.naive_stacked_prior_precision_ratio <= 0.52
+    assert kish.preserved_kish_duration_error_years < kish.naive_stacked_duration_error_years
+    assert kish.preserved_kish_curve_mae_pp < kish.naive_stacked_curve_mae_pp
+
+
+def test_study4_lm_hac_controls_false_alarms_vs_classical_chi2() -> None:
+    res = run_break_detector_study(n_replications=60, base_seed=2026)
+    assert isinstance(res, BreakPowerStudyResult)
+    assert res.n_replications == 60
+    assert res.base_seed == 2026
+    assert res.window_days == 42
+    assert res.mean_null_acf1 < 0.0
+    assert res.mean_null_excess_kurtosis > 3.0
+    assert len(res.rows) == 2
+    assert tuple(r.alpha for r in res.rows) == (0.01, 0.001)
+
+    row_01, row_001 = res.rows
+    assert isinstance(row_01, BreakDetectorRow)
+    assert isinstance(row_001, BreakDetectorRow)
+
+    assert row_01.classical_chi2_null_false_alarm_rate > 0.20
+    assert row_01.lm_hac_null_false_alarm_rate < 0.5 * row_01.classical_chi2_null_false_alarm_rate
+    assert row_01.lm_hac_null_false_alarm_rate <= 0.06
+    assert row_01.lm_hac_alt_power > 0.80
+    assert row_01.lm_hac_shift_mae_pp < 8.0
+
+    assert row_001.lm_hac_null_false_alarm_rate <= row_01.lm_hac_null_false_alarm_rate
+    assert row_001.lm_hac_null_false_alarm_rate < 0.5 * row_001.classical_chi2_null_false_alarm_rate
+
+
+def test_study5_socp_crisis_hard_infeasible_and_calm_exact_penalty() -> None:
+    res = run_socp_crisis_study(seed=2026)
+    assert isinstance(res, SocpCrisisStudyResult)
+    assert res.n_eval_periods == 36
+    assert res.crisis_start_eval_period == 15
+    assert res.crisis_end_eval_period == 22
+    assert res.sigma_cap_bps > 0.0
+
+    for series in (
+        res.true_daily_vol_bps,
+        res.nosocp_daily_vol_bps,
+        res.hard_socp_daily_vol_bps,
+        res.soft_socp_daily_vol_bps,
+        res.soft_slack_pct_series,
+    ):
+        assert series.shape == (36,)
+        assert np.all(np.isfinite(series))
+
+    assert res.hard_infeasible_count >= 4
+    assert res.hard_infeasible_periods == res.hard_infeasible_count
+    assert len(res.hard_infeasible_eval_periods) == res.hard_infeasible_count
+    in_crisis_failures = [
+        p for p in res.hard_infeasible_eval_periods if res.crisis_start_eval_period <= p <= res.crisis_end_eval_period
+    ]
+    assert len(in_crisis_failures) >= 4
+    assert res.soft_infeasible_count == 0
+    assert res.soft_infeasible_periods == 0
+
+    assert res.calm_max_slack_pct == 0.0
+    assert res.calm_max_weight_diff_vs_nosocp < 1e-9
+    assert res.calm_max_weight_diff_vs_unconstrained < 1e-9
+    assert res.calm_single_step_max_weight_diff < 1e-9
+    assert res.max_complementarity_residual < 1e-6
+    assert float(np.max(res.soft_slack_pct_series)) > 0.05
+    assert float(np.max(res.soft_socp_daily_vol_bps)) < float(np.max(res.nosocp_daily_vol_bps))
+
+
+def test_study6_four_solver_parity_and_positive_scaling_grid() -> None:
+    res = run_solver_parity_and_scaling_study(n_trials=2, base_seed=2026)
+    assert isinstance(res, SolverBenchmarkResult)
+    assert res.n_trials == 2
+    assert len(res.qp_parity_rows) == 4
+    assert len(res.socp_parity_rows) == 3
+    assert len(res.scaling_grid) == 16
+
+    qp_by_name = {r.solver_name: r for r in res.qp_parity_rows}
+    assert tuple(qp_by_name.keys()) == ("Clarabel", "OSQP", "CVXOPT", "SciPy")
+    for row in res.qp_parity_rows:
+        assert isinstance(row, SolverParityRow)
+        assert row.problem_class == "QP"
+        assert np.isfinite(row.median_solve_ms)
+        assert row.median_solve_ms > 0.0
+        assert np.isfinite(row.p95_solve_ms)
+        assert row.p95_solve_ms >= row.median_solve_ms
+        assert row.max_primal_violation < 1e-7
+    assert qp_by_name["Clarabel"].max_abs_weight_diff_vs_cvxopt < 1e-8
+    assert qp_by_name["OSQP"].max_abs_weight_diff_vs_cvxopt < 1e-8
+    assert qp_by_name["CVXOPT"].max_abs_weight_diff_vs_cvxopt == 0.0
+    assert qp_by_name["CVXOPT"].agreement_digits_vs_cvxopt == 16.0
+    assert qp_by_name["SciPy"].max_abs_weight_diff_vs_cvxopt < 1e-5
+
+    socp_by_name = {r.solver_name: r for r in res.socp_parity_rows}
+    assert tuple(socp_by_name.keys()) == ("Clarabel", "CVXOPT", "SciPy")
+    for row in res.socp_parity_rows:
+        assert isinstance(row, SolverParityRow)
+        assert row.problem_class == "SOCP"
+        assert np.isfinite(row.median_solve_ms)
+        assert row.median_solve_ms > 0.0
+        assert np.isfinite(row.p95_solve_ms)
+        assert row.p95_solve_ms >= row.median_solve_ms
+        assert row.max_primal_violation < 1e-6
+    assert socp_by_name["Clarabel"].max_abs_weight_diff_vs_cvxopt < 1e-6
+    assert socp_by_name["SciPy"].max_abs_weight_diff_vs_cvxopt < 1e-6
+    assert socp_by_name["CVXOPT"].max_abs_weight_diff_vs_cvxopt == 0.0
+    assert socp_by_name["CVXOPT"].agreement_digits_vs_cvxopt == 16.0
+
+    seen_pairs: list[tuple[int, int]] = []
+    for cell in res.scaling_grid:
+        assert isinstance(cell, LatencyGridCell)
+        seen_pairs.append((cell.n_assets, cell.window_days))
+        assert np.isfinite(cell.qp_median_solve_ms)
+        assert cell.qp_median_solve_ms > 0.0
+        assert np.isfinite(cell.qp_p95_solve_ms)
+        assert cell.qp_p95_solve_ms >= cell.qp_median_solve_ms
+        assert np.isfinite(cell.huber_median_solve_ms)
+        assert cell.huber_median_solve_ms > 0.0
+        assert np.isfinite(cell.huber_p95_solve_ms)
+        assert cell.huber_p95_solve_ms >= cell.huber_median_solve_ms
+    expected_pairs = [(k, w) for k in (5, 10, 20, 40) for w in (63, 126, 252, 504)]
+    assert seen_pairs == expected_pairs
+
+    for exported in (
+        "run_microstructure_and_kish_study",
+        "run_break_detector_study",
+        "run_socp_crisis_study",
+        "run_solver_parity_and_scaling_study",
+    ):
+        assert exported in benchmarks.__all__
