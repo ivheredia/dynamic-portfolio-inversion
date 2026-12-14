@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Final
 
 from portfolio_inversion import (
     SyntheticFundDataset,
@@ -14,6 +14,12 @@ from portfolio_inversion import (
     generate_synthetic_fund,
     invert_rolling,
 )
+
+_DEFAULT_SEED: Final[int] = 2026
+_ROLLING_WINDOW_DAYS: Final[int] = 126
+_ROLLING_HALFLIFE_DAYS: Final[float] = 35.0
+_WARM_START_DAYS: Final[int] = 252
+_ISOTROPIC_LAM_TURN: Final[float] = 0.25
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,20 +53,20 @@ def run_collinear_curve_benchmark(seed: int = 2026) -> tuple[SyntheticFundDatase
         (
             "Rolling EWMA + Isotropic Turnover QP",
             {
-                "window_days": 126,
-                "halflife_days": 35.0,
-                "warm_start_days": 252,
+                "window_days": _ROLLING_WINDOW_DAYS,
+                "halflife_days": _ROLLING_HALFLIFE_DAYS,
+                "warm_start_days": _WARM_START_DAYS,
                 "loss": "l2",
-                "lam_turn": 0.25,
+                "lam_turn": _ISOTROPIC_LAM_TURN,
                 "penalty_metric": "isotropic",
             },
         ),
         (
             "Dynamic CovBlend + Huber + 2d Blocks",
             {
-                "window_days": 126,
-                "halflife_days": 35.0,
-                "warm_start_days": 252,
+                "window_days": _ROLLING_WINDOW_DAYS,
+                "halflife_days": _ROLLING_HALFLIFE_DAYS,
+                "warm_start_days": _WARM_START_DAYS,
                 "loss": "huber",
                 "lam_turn": 1.0,
                 "penalty_metric": "cov_blend",
@@ -134,7 +140,7 @@ def format_markdown_table(rows: Sequence[BenchmarkRow], *, include_timing: bool 
 def main() -> None:
     """CLI entry point printing the reproducible Markdown benchmark table."""
     parser = argparse.ArgumentParser(description="Run collinear yield-curve portfolio inversion benchmark.")
-    parser.add_argument("--seed", type=int, default=2026, help="Deterministic RNG seed (default: 2026).")
+    parser.add_argument("--seed", type=int, default=_DEFAULT_SEED, help="Deterministic RNG seed (default: 2026).")
     parser.add_argument("--include-timing", action="store_true", help="Include machine-dependent solve timing column.")
     args = parser.parse_args()
     _, rows = run_collinear_curve_benchmark(seed=args.seed)

@@ -1,0 +1,197 @@
+"""Fast deterministic unit and causality tests for the Phase 2 benchmark suite."""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+
+import numpy as np
+
+from benchmarks.studies_ablation_and_collinearity import (
+    DURATION_PROXY_YEARS,
+    DURATION_TRUE_YEARS,
+    AblationRow,
+    AblationStudyResult,
+    CollinearityStudyResult,
+    KappaSweepRow,
+    ZeroOverlayClampResult,
+    ZeroOverlayClampRow,
+    generate_collinearity_scaled_fund,
+    invert_with_lagged_duration_prior,
+    run_ablation_study,
+    run_collinearity_and_overlay_study,
+)
+from portfolio_inversion import (
+    SyntheticFundDataset,
+    SyntheticMarketConfig,
+    generate_synthetic_fund,
+)
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+EXPECTED_ABLATION_METHODS: tuple[str, ...] = (
+    "Classical Monthly RBSA (Sharpe 1992)",
+    "[Neg. Control] Cold-Start Turnover QP",
+    "[Neg. Control] Pure Return-Space Penalty (CovPure, eta=0)",
+    "Causal Warm-Start + EWMA L2 (No Turnover)",
+    "Rolling EWMA + Isotropic Turnover QP",
+    "Rolling EWMA + CovBlend Turnover QP",
+    "Dynamic CovBlend + Auto-MAD Huber (1d)",
+    "Dynamic CovBlend + Huber + 2d Blocks",
+    "Dynamic CovBlend + Huber + 2d Blocks + Noisy Lagged Duration Prior",
+)
+
+
+def test_core_and_example_do_not_load_matplotlib() -> None:
+    probe = (
+        "import sys\n"
+        "import portfolio_inversion\n"
+        "import examples.collinear_curve_benchmark\n"
+        "loaded = [m for m in sys.modules if m == 'matplotlib' or m.startswith('matplotlib.')]\n"
+        "assert not loaded, f'Unexpected matplotlib modules loaded: {loaded}'\n"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", probe],
+        cwd=str(REPO_ROOT),
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    assert proc.returncode == 0
+
+
+def test_study1_ablation_ordering_and_causal_lagged_duration_prior() -> None:
+    assert DURATION_TRUE_YEARS == (0.25, 4.5, 11.5, 8.5, 5.5, 0.0, 0.0)
+    assert DURATION_PROXY_YEARS == (0.30, 4.3, 11.2, 8.7, 5.3, 0.0, 0.0)
+
+    res = run_ablation_study(n_seeds=4, base_seed=2026)
+    assert isinstance(res, AblationStudyResult)
+    assert res.n_seeds == 4
+    assert res.base_seed == 2026
+    assert res.seeds == (2026, 2027, 2028, 2029)
+    assert len(res.rows) == 9
+    assert tuple(r.method for r in res.rows) == EXPECTED_ABLATION_METHODS
+
+    by_name: dict[str, AblationRow] = {r.method: r for r in res.rows}
+    for row in res.rows:
+        assert isinstance(row, AblationRow)
+        assert row.p10_mae_pp <= row.p50_mae_pp <= row.p90_mae_pp
+        assert row.std_mae_pp >= 0.0
+        assert row.mean_rmse_pp >= row.mean_mae_pp
+        assert row.mean_oos_te_bps > 0.0
+
+    rbsa = by_name["Classical Monthly RBSA (Sharpe 1992)"]
+    neg_cold = by_name["[Neg. Control] Cold-Start Turnover QP"]
+    neg_covpure = by_name["[Neg. Control] Pure Return-Space Penalty (CovPure, eta=0)"]
+    covblend_qp = by_name["Rolling EWMA + CovBlend Turnover QP"]
+    huber_2d = by_name["Dynamic CovBlend + Huber + 2d Blocks"]
+    huber_2d_prior = by_name["Dynamic CovBlend + Huber + 2d Blocks + Noisy Lagged Duration Prior"]
+
+    assert neg_cold.is_negative_control is True
+    assert neg_covpure.is_negative_control is True
+    assert rbsa.is_negative_control is False
+    assert covblend_qp.is_negative_control is False
+    assert huber_2d_prior.is_negative_control is False
+
+    assert rbsa.paired_win_rate_vs_rbsa_pct == 0.0
+    assert neg_cold.mean_mae_pp > covblend_qp.mean_mae_pp
+    assert neg_covpure.mean_mae_pp > covblend_qp.mean_mae_pp
+    assert huber_2d.mean_mae_pp < covblend_qp.mean_mae_pp
+    assert huber_2d_prior.mean_mae_pp < huber_2d.mean_mae_pp
+    assert huber_2d_prior.mean_curve_mae_pp < huber_2d.mean_curve_mae_pp
+    assert huber_2d_prior.paired_win_rate_vs_rbsa_pct == 100.0
+
+    # Strict causal prefix invariance (0.0 look-ahead): corrupting future true weights and returns
+    # at period >= cutoff_period must leave all past estimated weights identical to 0.0 (< 1e-12).
+    cfg = SyntheticMarketConfig(n_periods=10, warmup_periods=3, regime_shift_period=6, seed=2026)
+    ds_base = generate_synthetic_fund(cfg)
+    roll_base = invert_with_lagged_duration_prior(ds_base)
+
+    cutoff_period = 7
+    cutoff_day = int(ds_base.period_starts[cutoff_period])
+    x_mut = ds_base.X_daily.copy()
+    y_mut = ds_base.y_daily.copy()
+    w_true_mut = ds_base.w_true_periods.copy()
+    x_mut[cutoff_day:] = x_mut[cutoff_day:] * -2.5 + 0.03
+    y_mut[cutoff_day:] = y_mut[cutoff_day:] - 0.04
+    w_true_mut[cutoff_period:, :6] = np.array([0.05, 0.05, 0.55, 0.20, 0.10, 0.05], dtype=np.float64)
+    w_true_mut[cutoff_period:, 6] = -0.11
+
+    ds_perturbed = SyntheticFundDataset(
+        config=ds_base.config,
+        asset_names=ds_base.asset_names,
+        funded_mask=ds_base.funded_mask,
+        X_daily=x_mut,
+        y_daily=y_mut,
+        w_target_periods=ds_base.w_target_periods,
+        w_true_periods=w_true_mut,
+        w_true_daily=ds_base.w_true_daily,
+        period_starts=ds_base.period_starts,
+        period_ends=ds_base.period_ends,
+        eval_start_period=ds_base.eval_start_period,
+        regime_shift_period=ds_base.regime_shift_period,
+        true_covariance=ds_base.true_covariance,
+        condition_number=ds_base.condition_number,
+        constraints=ds_base.constraints,
+    )
+    roll_perturbed = invert_with_lagged_duration_prior(ds_perturbed)
+
+    eval_prefix_count = cutoff_period - ds_base.eval_start_period
+    assert eval_prefix_count == 4
+    prefix_max_diff = float(
+        np.max(np.abs(roll_base.weights[:eval_prefix_count] - roll_perturbed.weights[:eval_prefix_count]))
+    )
+    assert prefix_max_diff == 0.0
+    assert (
+        float(np.max(np.abs(roll_base.weights[eval_prefix_count:] - roll_perturbed.weights[eval_prefix_count:]))) > 1e-3
+    )
+
+
+def test_study2_kappa_sweep_and_zero_overlay_clamp() -> None:
+    # Verify exact parity with generate_synthetic_fund when specific_vol_scale == 1.0
+    ds_std = generate_synthetic_fund(SyntheticMarketConfig(seed=2026))
+    ds_scaled_one = generate_collinearity_scaled_fund(seed=2026, specific_vol_scale=1.0)
+    np.testing.assert_array_equal(ds_std.X_daily, ds_scaled_one.X_daily)
+    np.testing.assert_array_equal(ds_std.y_daily, ds_scaled_one.y_daily)
+    np.testing.assert_array_equal(ds_std.w_true_periods, ds_scaled_one.w_true_periods)
+
+    res = run_collinearity_and_overlay_study(n_seeds=3, base_seed=2026)
+    assert isinstance(res, CollinearityStudyResult)
+    assert res.n_seeds == 3
+    assert res.base_seed == 2026
+    assert len(res.kappa_rows) == 5
+
+    kappas = [row.condition_number for row in res.kappa_rows]
+    assert all(isinstance(row, KappaSweepRow) for row in res.kappa_rows)
+    assert kappas == sorted(kappas)
+    assert all(kappas[i] < kappas[i + 1] for i in range(len(kappas) - 1))
+    assert kappas[0] < 500.0
+    assert kappas[-1] > 25_000.0
+    for row in res.kappa_rows:
+        assert row.covblend_huber_2d_mae_pp < row.rbsa_mae_pp
+        assert row.duration_prior_mae_pp < row.rbsa_mae_pp
+
+    # Verify representative 7x7 visualization matrices for fig2
+    assert len(res.asset_names) == 7
+    assert res.representative_condition_number > 1500.0
+    for corr_mat in (res.factor_return_corr, res.rbsa_weight_error_corr, res.prior_model_weight_error_corr):
+        assert corr_mat.shape == (7, 7)
+        np.testing.assert_allclose(corr_mat, corr_mat.T, rtol=0.0, atol=1e-12)
+        np.testing.assert_allclose(np.diag(corr_mat), np.ones(7), rtol=0.0, atol=1e-12)
+        assert float(np.max(np.abs(corr_mat))) <= 1.0 + 1e-12
+
+    assert res.rbsa_per_asset_mae_pp.shape == (7,)
+    assert res.prior_model_per_asset_mae_pp.shape == (7,)
+    assert float(np.mean(res.prior_model_per_asset_mae_pp)) < float(np.mean(res.rbsa_per_asset_mae_pp))
+
+    # Verify zero-overlay clamp sub-experiment
+    assert isinstance(res.zero_overlay_clamp, ZeroOverlayClampResult)
+    assert len(res.zero_overlay_rows) >= 2
+    assert res.zero_overlay_clamp.rows == res.zero_overlay_rows
+    assert res.zero_overlay_clamp.clamped_fx_mae_pp == 0.0
+    assert res.zero_overlay_clamp.unclamped_fx_mae_pp > 0.25
+    for z_row in res.zero_overlay_rows:
+        assert isinstance(z_row, ZeroOverlayClampRow)
+        assert z_row.clamped_fx_mae_pp == 0.0
+        assert z_row.unclamped_fx_mae_pp > 0.25
