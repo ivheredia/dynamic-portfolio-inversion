@@ -11,7 +11,7 @@ This report is deterministically generated and verified via `python -m benchmark
 
 ### Online Auto-Calibration vs. User-Configurable Structural Arguments
 
-- **Online Auto-Calibrated Parameters (From Past Returns Alone, Blind to True Holdings $w_m^\ast$):** Turnover regularization $\lambda_m$, `CovBlend` shrinkage intensity $\eta_m$, rolling Auto-MAD Huber threshold $\delta_m$, normal-consistent residual scale $\hat{\sigma}_{\varepsilon,m}$, and `LM-HAC` structural-break relaxation are calibrated online at each period $m$ strictly from past observable returns $(X, y)$.
+- **Online Auto-Calibrated Parameters (From Past Returns Alone, Blind to True Holdings $w_m^\ast$):** Turnover regularization $\lambda_m$, `CovBlend` shrinkage intensity $\eta_m$, rolling Auto-MAD Huber threshold $\delta_m$, normal-consistent residual scale $\hat{\sigma} _ {\varepsilon,m}$, and `LM-HAC` structural-break relaxation are calibrated online at each period $m$ strictly from past observable returns $(X, y)$.
 - **User-Configurable Structural Arguments (Held Constant at Defaults Across Benchmark Seeds):** Window length $W$ (default $126$ trading days), exponential decay half-life $h$ (default $35$ trading days), multiday block length $k$ (default $2$ days in dynamic benchmarks), candidate `OOS-CV` grids, and nominal break-test level $\alpha$ are user-configurable API arguments; they are not auto-tuned online and are held constant at their default institutional values across all benchmark seeds and regimes.
 
 ### Representative Single-Fund Panel (`seed=2026`, `kappa = 4,860`)
@@ -26,7 +26,7 @@ This report is deterministically generated and verified via `python -m benchmark
 
 - **Strict Static Typing:** PEP 561 `py.typed` package verified under `mypy --strict src tests examples benchmarks` with `0` `# type: ignore` directives across `src/`, `examples/`, and `benchmarks/`.
 - **Fail-Closed IEEE-754 Boundary Validation:** Rejects `NaN`, `+/-Inf`, dimension mismatches, non-positive scales, and boolean-as-numeric inputs at every public API boundary.
-- **Property-Based Causal Prefix Invariance:** `Hypothesis` suites verify strict prefix invariance ($\max |\Delta \hat{w}_m| = 0$ when future returns $t > e_m$ are arbitrarily perturbed), daily funded simplex conservation, and four-solver optimality parity.
+- **Property-Based Causal Prefix Invariance:** `Hypothesis` suites verify strict prefix invariance (with $\max \lVert \Delta \hat{w} _ m \rVert _ \infty = 0$ when future returns $t > e_m$ are arbitrarily perturbed), daily funded simplex conservation, and four-solver optimality parity.
 - **Deterministic `0 px`-Overlap SVG & Table Sync:** Automated gates execute all `README.md` Python snippets, enforce verbatim Markdown table and bibliography parity, and audit pure-vector SVG figures for `0 px` text collisions.
 
 ```bash
@@ -47,7 +47,7 @@ This report is deterministically generated and verified via `python -m benchmark
 
 ## Study 1: Multi-Seed Ablation Ladder (`50` Monte Carlo Seeds)
 
-Evaluates nine progressive specifications and two falsified negative controls across `50` independent synthetic multi-asset funds (`seeds 2026..2075`, `36` out-of-sample evaluation periods after `12` warm-up periods, `8%` `T+1` stale pricing, Student-`t(nu=5)` shocks, `55 bps` jump outliers, and `4.40 pp` mean true L1 turnover). Specifications 6 to 9 auto-calibrate $(\lambda_m, \eta_m)$ online from past $(X, y)$ alone via walk-forward Huber OOS cross-validation, with `LM-HAC` structural-break turnover relaxation on Specifications 7 to 9. Specification 9 injects a strictly causal 2-period-lagged coupon-sleeve modified duration report ($\tilde{D}_m^{\text{bond}} = (d_{\text{true},\mathcal{C}}^\top w_{m-2,\mathcal{C}}^\ast) / (\mathbf{1}_{\mathcal{C}}^\top w_{m-2,\mathcal{C}}^\ast) + \varepsilon_m$, $\sigma_{\varepsilon,\text{dur}} = 0.08$ yr) evaluated against mismatched benchmark proxy durations ($d_{\text{proxy}} \ne d_{\text{true}}$) with zero access to individual asset weights.
+Evaluates nine progressive specifications and two falsified negative controls across `50` independent synthetic multi-asset funds (`seeds 2026..2075`, `36` out-of-sample evaluation periods after `12` warm-up periods, `8%` `T+1` stale pricing, Student-`t(nu=5)` shocks, `55 bps` jump outliers, and `4.40 pp` mean true L1 turnover). Specifications 6 to 9 auto-calibrate $(\lambda_m, \eta_m)$ online from past $(X, y)$ alone via walk-forward Huber OOS cross-validation, with `LM-HAC` structural-break turnover relaxation on Specifications 7 to 9. Specification 9 injects a strictly causal 2-period-lagged coupon-sleeve modified duration report, $\tilde{D} _ m^{\text{bond}} = (d _ {\text{true},\mathcal{C}}^\top w _ {m-2,\mathcal{C}}^\ast) / (\mathbf{1} _ {\mathcal{C}}^\top w _ {m-2,\mathcal{C}}^\ast) + \varepsilon_m$ with observation noise $\sigma _ {\varepsilon,\text{dur}} = 0.08$ yr, evaluated against mismatched benchmark proxy durations $d _ {\text{proxy}} \ne d _ {\text{true}}$ with zero access to individual asset weights.
 
 | Method | Role | Weight MAE Mean +/- SD (pp) | MAE [P10, P50, P90] (pp) | Weight RMSE (pp) | Curve 4-Node MAE (pp) | FX Overlay MAE (pp) | Mean L1 Turnover (pp) | IS Adj. R2 | OOS Adj. R2 | OOS TE (bps) | Paired Win vs RBSA (%) |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -81,7 +81,7 @@ Scales fixed-income specific volatility across `5` collinearity regimes over `20
 | 0.48x | 21,494.0 | 20,309.3 | 8.09 | 2.57 | 2.34 | 2.33 | 11.30 | 2.71 |
 | 0.24x | 85,924.5 | 81,147.7 | 8.61 | 2.55 | 2.31 | 2.30 | 12.17 | 2.63 |
 
-### Table 2B: Cash-Only Fund Zero-Overlay Linear Box Clamp ($w_{\text{FX}}^\ast = 0$)
+### Table 2B: Cash-Only Fund Zero-Overlay Linear Box Clamp ($w _ {\text{FX}}^\ast = 0$)
 
 | Method | Open Box [-15%, +15%] FX MAE (pp) | Clamped [0%, 0%] FX MAE (pp) | Open Box Funded MAE (pp) | Clamped Funded MAE (pp) |
 | :--- | ---: | ---: | ---: | ---: |
@@ -110,7 +110,7 @@ Evaluates asynchronous `T+1` stale pricing across `4` lag fractions over `20` se
 | Naive Row-Wise Stacked Kish | 251 | 170.92 | 2.00x | 0.50x | 0.206 | 2.44 | 2.32 |
 | Preserved Unique-Day 1d Kish (`126d`) | 251 | 85.60 | 1.00x | 1.00x | 0.204 | 2.42 | 2.32 |
 
-**Takeaway:** Stacking `126` 1-day rows with `125` overlapping 2-day blocks (`251` total rows) artificially doubles naive row-wise Kish $W_{\text{eff}}$ from `85.60` to `170.92` (`2.00x`), diluting Gaussian duration-prior precision in half (`0.50x`). Anchoring $W_{\text{eff},m}$ to the unique 1-day observation count restores intended Bayesian precision.
+**Takeaway:** Stacking `126` 1-day rows with `125` overlapping 2-day blocks (`251` total rows) artificially doubles naive row-wise Kish $W _ {\text{eff}}$ from `85.60` to `170.92` (`2.00x`), diluting Gaussian duration-prior precision in half (`0.50x`). Anchoring $W _ {\text{eff},m}$ to the unique 1-day observation count restores intended Bayesian precision.
 
 ## Study 4: Structural-Break Size & Power Under Fat Tails (`LM-HAC` vs. Classical Chi-Square)
 
@@ -127,7 +127,7 @@ Evaluates `500` Monte Carlo replications on `42`-day windows under Student-`t(nu
 
 ## Study 5: Hard vs. Soft-Slack `L1 + L2` `SOCP` Cones Under a `2.5x` Volatility Crisis
 
-Simulates `36` sequential out-of-sample periods (`seed=2026`) under an institutional invested mandate (`Cash / T-Bills <= 20%`, requiring at least `80%` allocation to risky assets) with ex-ante daily volatility budget $\sigma_{\text{cap}} = 47.48$ bps (origin-centered cone, $w_{c,0} = 0$, blind to true holdings). During evaluation periods `P15..P22`, exogenous market volatility surges `2.5x` (`peak true portfolio vol = 106.1 bps`), driving every feasible simplex-and-box portfolio above $\sigma_{\text{cap}}$.
+Simulates `36` sequential out-of-sample periods (`seed=2026`) under an institutional invested mandate (`Cash / T-Bills <= 20%`, requiring at least `80%` allocation to risky assets) with ex-ante daily volatility budget $\sigma _ {\text{cap}} = 47.48$ bps (origin-centered cone, $w _ {c,0} = 0$, blind to true holdings). During evaluation periods `P15..P22`, exogenous market volatility surges `2.5x` (`peak true portfolio vol = 106.1 bps`), driving every feasible simplex-and-box portfolio above $\sigma _ {\text{cap}}$.
 
 | Cone Specification | Infeasible Crashes | Peak Realized Vol (bps) | Calm-Regime Max Slack (%) | Calm Max Abs. Weight Diff | Max KKT Complementarity | 36-Period Weight MAE (pp) |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -176,9 +176,9 @@ Verifies primal weight agreement against `CVXOPT` across `5` independent problem
 
 To guard against survivorship bias in methodological design, four plausible but flawed heuristics are retained as explicit negative controls in the automated test suite:
 
-1. **Cold-Start Turnover Penalization ($W_{\text{warm}} = 0$, $\lambda_m = 1.0$):** Penalizing turnover from an uninitialized first window anchors early estimates to noisy single-period weights, worsening mean MAE to `3.32 pp` (`P90 = 4.52 pp`) versus `2.84 pp` with a causal `252`-day pre-evaluation warm-start.
+1. **Cold-Start Turnover Penalization (with $W _ {\text{warm}} = 0$ and $\lambda_m = 1.0$):** Penalizing turnover from an uninitialized first window anchors early estimates to noisy single-period weights, worsening mean MAE to `3.32 pp` (`P90 = 4.52 pp`) versus `2.84 pp` with a causal `252`-day pre-evaluation warm-start.
 2. **Pure Return-Space Turnover Penalty (`CovPure`, $\eta_m = 0$):** Using an unblended covariance metric $M_m \propto H_m$ leaves zero-return swaps inside the collinear yield-curve subspace virtually unpenalized, more than doubling turnover (`8.60 pp` vs `4.32 pp`) and degrading 4-node curve MAE to `4.61 pp` (`vs 3.14 pp` for shrinkage-blended `CovBlend`).
-3. **Squared-Magnitude Day Weighting ($s_t \propto \omega_t (1 + \|x_t\|_2^2 / \bar{m}_2)$):** Up-weighting high-dispersion market days elevates effective fourth-moment outlier leverage to $\|x_t\|_2^4$, inflating curve MAE at `45%` stale pricing to `7.24 pp` (`turnover = 7.46 pp`) compared with `4.60 pp` (`turnover = 2.96 pp`) for `2d Huber + CovBlend`.
+3. **Squared-Magnitude Day Weighting, $s_t \propto \omega_t (1 + \lVert x_t \rVert _ 2^2 / \bar{m} _ 2)$:** Up-weighting high-dispersion market days elevates effective fourth-moment outlier leverage to $\lVert x_t \rVert _ 2^4$, inflating curve MAE at `45%` stale pricing to `7.24 pp` (`turnover = 7.46 pp`) compared with `4.60 pp` (`turnover = 2.96 pp`) for `2d Huber + CovBlend`.
 4. **Hard `SOCP` Risk Cones ($\xi_c = 0$) in Volatility Shocks & Homoskedastic Chi-Square Break Scores Under Fat Tails:** Under an invested cash cap (`Cash / T-Bills <= 20%`), a `2.5x` volatility surge renders hard `SOCP` cones `PrimalInfeasible` in **`9` periods**, whereas exact `L1 + L2` soft-slack relaxation incurs **`0` crashes** while remaining inactive (`0.0000%` slack, `max abs. weight diff = 5.72e-10`) in calm windows. Likewise, classical homoskedastic chi-square break tests suffer **`27.8%`** Type-I false alarms at nominal `alpha = 1.0%` under Student-`t(nu=4)` tails and `T+1` MA(1) residuals, versus **`0.8%`** for `LM-HAC` (`96.8%` detection power under `+18 pp` shifts).
 
 ## References

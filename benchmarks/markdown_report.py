@@ -179,10 +179,10 @@ def _format_study1_section(study: AblationStudyResult, rep_dataset: SyntheticFun
             "alone via walk-forward Huber OOS cross-validation, with `LM-HAC` "
             "structural-break turnover relaxation on Specifications 7 to 9. "
             f"Specification 9 injects a strictly causal {DURATION_REPORT_LAG_PERIODS}-period-lagged coupon-sleeve "
-            "modified duration report "
-            rf"($\tilde{{D}}_m^{{\text{{bond}}}} = (d_{{\text{{true}},\mathcal{{C}}}}^\top w_{{m-{DURATION_REPORT_LAG_PERIODS},\mathcal{{C}}}}^\ast) / (\mathbf{{1}}_{{\mathcal{{C}}}}^\top w_{{m-{DURATION_REPORT_LAG_PERIODS},\mathcal{{C}}}}^\ast) + \varepsilon_m$, "
-            rf"$\sigma_{{\varepsilon,\text{{dur}}}} = {DURATION_OBS_NOISE_YEARS:.2f}$ yr) "
-            "evaluated against mismatched benchmark proxy durations ($d_{\\text{proxy}} \\ne d_{\\text{true}}$) "
+            "modified duration report, "
+            rf"$\tilde{{D}} _ m^{{\text{{bond}}}} = (d _ {{\text{{true}},\mathcal{{C}}}}^\top w _ {{m-{DURATION_REPORT_LAG_PERIODS},\mathcal{{C}}}}^\ast) / (\mathbf{{1}} _ {{\mathcal{{C}}}}^\top w _ {{m-{DURATION_REPORT_LAG_PERIODS},\mathcal{{C}}}}^\ast) + \varepsilon_m$ "
+            rf"with observation noise $\sigma _ {{\varepsilon,\text{{dur}}}} = {DURATION_OBS_NOISE_YEARS:.2f}$ yr, "
+            "evaluated against mismatched benchmark proxy durations $d _ {\\text{proxy}} \\ne d _ {\\text{true}}$ "
             "with zero access to individual asset weights."
         ),
         "",
@@ -262,7 +262,7 @@ def _format_study2_section(study: CollinearityStudyResult, rep_dataset: Syntheti
     lines.extend(
         [
             "",
-            "### Table 2B: Cash-Only Fund Zero-Overlay Linear Box Clamp ($w_{\\text{FX}}^\\ast = 0$)",
+            "### Table 2B: Cash-Only Fund Zero-Overlay Linear Box Clamp ($w _ {\\text{FX}}^\\ast = 0$)",
             "",
             (
                 f"| Method | Open Box [-{overlay_pct}%, +{overlay_pct}%] FX MAE (pp) | Clamped [0%, 0%] FX MAE (pp) "
@@ -343,10 +343,10 @@ def _format_study3_section(study: MicrostructureStudyResult) -> str:
             "",
             (
                 "**Takeaway:** Stacking `126` 1-day rows with `125` overlapping 2-day blocks (`251` total rows) "
-                f"artificially doubles naive row-wise Kish $W_{{\\text{{eff}}}}$ from `{kish.preserved_unblocked_kish:.2f}` "
+                f"artificially doubles naive row-wise Kish $W _ {{\\text{{eff}}}}$ from `{kish.preserved_unblocked_kish:.2f}` "
                 f"to `{kish.naive_stacked_kish:.2f}` (`{kish.kish_inflation_ratio:.2f}x`), diluting Gaussian duration-prior "
                 f"precision in half (`{kish.naive_stacked_prior_precision_ratio:.2f}x`). Anchoring "
-                "$W_{\\text{eff},m}$ to the unique 1-day observation count restores intended Bayesian precision."
+                "$W _ {\\text{eff},m}$ to the unique 1-day observation count restores intended Bayesian precision."
             ),
         ]
     )
@@ -414,11 +414,11 @@ def _format_study5_section(study: SocpCrisisStudyResult) -> str:
             f"Simulates `{study.n_eval_periods}` sequential out-of-sample periods (`seed={study.seed}`) under an "
             f"institutional invested mandate (`Cash / T-Bills <= {cash_cap_pct:.0f}%`, requiring at least "
             f"`{100.0 - cash_cap_pct:.0f}%` allocation to risky assets) with ex-ante daily volatility budget "
-            f"$\\sigma_{{\\text{{cap}}}} = {study.sigma_cap_bps:.2f}$ bps (origin-centered cone, $w_{{c,0}} = 0$, "
+            f"$\\sigma _ {{\\text{{cap}}}} = {study.sigma_cap_bps:.2f}$ bps (origin-centered cone, $w _ {{c,0}} = 0$, "
             f"blind to true holdings). "
             f"During evaluation periods `P{study.crisis_start_eval_period}..P{study.crisis_end_eval_period}`, "
             f"exogenous market volatility surges `{study.crisis_vol_multiplier:.1f}x` (`peak true portfolio vol = "
-            f"{peak_true:.1f} bps`), driving every feasible simplex-and-box portfolio above $\\sigma_{{\\text{{cap}}}}$. "
+            f"{peak_true:.1f} bps`), driving every feasible simplex-and-box portfolio above $\\sigma _ {{\\text{{cap}}}}$. "
         ).rstrip(),
         "",
         (
@@ -508,7 +508,7 @@ def _format_negative_controls_section(bundle: FullBenchmarkBundle) -> str:
             ),
             "",
             (
-                "1. **Cold-Start Turnover Penalization ($W_{\\text{warm}} = 0$, $\\lambda_m = 1.0$):** Penalizing "
+                "1. **Cold-Start Turnover Penalization (with $W _ {\\text{warm}} = 0$ and $\\lambda_m = 1.0$):** Penalizing "
                 "turnover from an uninitialized first window anchors early estimates to noisy single-period weights, "
                 f"worsening mean MAE to `{neg_cold.mean_mae_pp:.2f} pp` (`P90 = {neg_cold.p90_mae_pp:.2f} pp`) "
                 f"versus `{covblend_qp.mean_mae_pp:.2f} pp` with a causal `252`-day pre-evaluation warm-start."
@@ -522,9 +522,9 @@ def _format_negative_controls_section(bundle: FullBenchmarkBundle) -> str:
                 "shrinkage-blended `CovBlend`)."
             ),
             (
-                "3. **Squared-Magnitude Day Weighting ($s_t \\propto \\omega_t (1 + \\|x_t\\|_2^2 / \\bar{m}_2)$):** "
+                "3. **Squared-Magnitude Day Weighting, $s_t \\propto \\omega_t (1 + \\lVert x_t \\rVert _ 2^2 / \\bar{m} _ 2)$:** "
                 "Up-weighting high-dispersion market days elevates effective fourth-moment outlier leverage to "
-                f"$\\|x_t\\|_2^4$, inflating curve MAE at `{stale_hi.stale_fraction * _PCT_SCALE:.0f}%` stale "
+                f"$\\lVert x_t \\rVert _ 2^4$, inflating curve MAE at `{stale_hi.stale_fraction * _PCT_SCALE:.0f}%` stale "
                 f"pricing to `{stale_hi.mag2_neg_ctrl_curve_mae_pp:.2f} pp` (`turnover = "
                 f"{stale_hi.mag2_neg_ctrl_turnover_pp:.2f} pp`) compared with `{stale_hi.huber_2d_curve_mae_pp:.2f} pp` "
                 f"(`turnover = {stale_hi.huber_2d_turnover_pp:.2f} pp`) for `2d Huber + CovBlend`."
@@ -609,7 +609,7 @@ def format_benchmarks_markdown(bundle: FullBenchmarkBundle) -> str:
         (
             "- **Online Auto-Calibrated Parameters (From Past Returns Alone, Blind to True Holdings $w_m^\\ast$):** "
             "Turnover regularization $\\lambda_m$, `CovBlend` shrinkage intensity $\\eta_m$, rolling Auto-MAD Huber "
-            "threshold $\\delta_m$, normal-consistent residual scale $\\hat{\\sigma}_{\\varepsilon,m}$, and `LM-HAC` "
+            "threshold $\\delta_m$, normal-consistent residual scale $\\hat{\\sigma} _ {\\varepsilon,m}$, and `LM-HAC` "
             "structural-break relaxation are calibrated online at each period $m$ strictly from past observable "
             "returns $(X, y)$."
         ),
@@ -638,7 +638,7 @@ def format_benchmarks_markdown(bundle: FullBenchmarkBundle) -> str:
         ),
         (
             "- **Property-Based Causal Prefix Invariance:** `Hypothesis` suites verify strict prefix invariance "
-            "($\\max |\\Delta \\hat{w}_m| = 0$ when future returns $t > e_m$ are arbitrarily perturbed), daily "
+            "(with $\\max \\lVert \\Delta \\hat{w} _ m \\rVert _ \\infty = 0$ when future returns $t > e_m$ are arbitrarily perturbed), daily "
             "funded simplex conservation, and four-solver optimality parity."
         ),
         (

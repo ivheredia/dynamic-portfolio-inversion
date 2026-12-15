@@ -180,6 +180,25 @@ def test_committed_benchmarks_md_gfm_tables_and_zero_oracle() -> None:
     )
     blocks = _validate_gfm_markdown_tables(committed_md)
     assert len(blocks) == 10
+    for lineno, line in enumerate(committed_md.splitlines(), start=1):
+        if line.lstrip().startswith("```"):
+            continue
+        no_code = re.sub(r"`[^`]*`", "", line)
+        assert re.search(r"\(\$[^$]*[()][^$]*\$\)", no_code) is None, (
+            f"BENCHMARKS.md:L{lineno} '($...$)' with nested parentheses breaks GitHub GFM: {line!r}"
+        )
+        for m in re.finditer(r"\$([^$]+)\$", no_code):
+            expr = m.group(1)
+            assert re.search(r"\\[!,:;|{}%]|%|\\text\{--\}", expr) is None, (
+                f"BENCHMARKS.md:L{lineno} GFM-stripped escape in ${expr}$"
+            )
+            for mu in re.finditer(r"_", expr):
+                p = mu.start()
+                lc = expr[p - 1] if p > 0 else ""
+                rc = expr[p + 1] if p + 1 < len(expr) else ""
+                assert (lc.isalnum() and rc.isalnum()) or (lc == " " and rc == " "), (
+                    f"BENCHMARKS.md:L{lineno} unpadded non-intraword '_' in ${expr}$"
+                )
 
 
 def test_core_and_example_do_not_load_matplotlib() -> None:
@@ -706,13 +725,13 @@ def test_run_suite_quick_end_to_end_and_check_sync(tmp_path: Path) -> None:
     assert "### Online Auto-Calibration vs. User-Configurable Structural Arguments" in md_text
     assert "Online Auto-Calibrated Parameters (From Past Returns Alone, Blind to True Holdings $w_m^\\ast$):" in md_text
     assert "User-Configurable Structural Arguments (Held Constant at Defaults Across Benchmark Seeds):" in md_text
-    assert "(origin-centered cone, $w_{c,0} = 0$, blind to true holdings)" in md_text
+    assert "(origin-centered cone, $w _ {c,0} = 0$, blind to true holdings)" in md_text
     assert "## Reproducibility, Quality Gates & Numerical Guarantees" in md_text
     for sym in (
         "$\\lambda_m$",
         "$\\eta_m$",
         "$\\delta_m$",
-        "$\\hat{\\sigma}_{\\varepsilon,m}$",
+        "$\\hat{\\sigma} _ {\\varepsilon,m}$",
         "Window length $W$ (default $126$ trading days)",
         "exponential decay half-life $h$ (default $35$ trading days)",
         "multiday block length $k$ (default $2$ days in dynamic benchmarks)",
@@ -739,7 +758,7 @@ def test_run_suite_quick_end_to_end_and_check_sync(tmp_path: Path) -> None:
     assert len(table_blocks) == 10
     assert "Cash / T-Bills <= 20%" in md_text
     assert "from Long Gov. Bonds (7-15y) into Global Equities" in md_text
-    assert "($w_{\\text{FX}}^\\ast = 0$)" in md_text
+    assert "($w _ {\\text{FX}}^\\ast = 0$)" in md_text
     for raw_ident in ("w_short_rate", "w_true_overlay", "govt_long", "global_equity"):
         assert raw_ident not in md_text
     assert "assets/fig4_multiseed_ablation_and_kappa_sweep.svg" in md_text

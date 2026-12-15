@@ -389,7 +389,7 @@ def test_readme_python_snippets_execute_and_references_katex_hygiene() -> None:
     assert "oracle" not in readme_text.lower(), "Forbidden 'oracle' jargon found in README.md."
     assert "sig_eps" not in readme_text, "Internal override 'sig_eps' should not appear in README.md."
     assert "## Quality Assurance & Numerical Guarantees" not in readme_text
-    assert "**Soft-Slack Second-Order Risk Cones ($\\mathcal{K}_m$):**" in readme_text
+    assert "**Soft-Slack Second-Order Risk Cones ($\\mathcal{K} _ m$):**" in readme_text
     assert "exceeds the hard-cone dual multiplier" in readme_text
     assert "shifting Long and Mid Gov. Bonds (-11 pp, -2 pp)" in readme_text
     assert "**`-46 bps`**, from `0.9422` to `0.9376`, across `50` seeds" in readme_text
@@ -440,7 +440,29 @@ def test_readme_python_snippets_execute_and_references_katex_hygiene() -> None:
             f"(pos={first_citation_positions[idx]}) and #{idx + 2} (pos={first_citation_positions[idx + 1]})."
         )
 
-    # 5. Assert KaTeX display math delimiters start at column 0 on own line with balanced even count
+    # 5. Assert KaTeX & GitHub GFM-Math hygiene (display '$$' at col 0, zero GFM '_' or backslash-stripping traps)
+    gfm_stripped_math_re = re.compile(r"\\[!,:;|{}%]|%|\\text\{--\}")
+
+    def _assert_gfm_math_expr_clean(expr: str, loc: str, *, is_inline: bool) -> None:
+        assert "*" not in expr, f"{loc} use '\\ast' instead of '*' in math: {expr!r}"
+        bad_esc = gfm_stripped_math_re.search(expr)
+        assert bad_esc is None, f"{loc} GFM-incompatible math escape/token {bad_esc.group(0)!r} in {expr!r}"
+        if is_inline:
+            for m_u in re.finditer(r"_", expr):
+                pos = m_u.start()
+                left_ch = expr[pos - 1] if pos > 0 else ""
+                right_ch = expr[pos + 1] if pos + 1 < len(expr) else ""
+                is_intraword = left_ch.isalnum() and right_ch.isalnum()
+                is_space_padded = left_ch == " " and right_ch == " "
+                assert is_intraword or is_space_padded, (
+                    f"{loc} non-intraword '_' must be space-padded (' _ ') for GitHub GFM safety in ${expr}$"
+                )
+
+    with pytest.raises(AssertionError, match="space-padded"):
+        _assert_gfm_math_expr_clean(r"\bar{h}_m + \sum_{b=1}^B x_b", "probe", is_inline=True)
+    with pytest.raises(AssertionError, match="GFM-incompatible"):
+        _assert_gfm_math_expr_clean(r"\|w - w_0\|_2^2", "probe", is_inline=False)
+
     in_fence = False
     display_delim_lines: list[int] = []
     in_display_math = False
@@ -458,19 +480,31 @@ def test_readme_python_snippets_execute_and_references_katex_hygiene() -> None:
             in_display_math = not in_display_math
             continue
         if in_display_math:
-            assert "*" not in line, f"README.md:L{lineno} use '\\ast' instead of '*' inside display math: {line!r}"
+            _assert_gfm_math_expr_clean(line, f"README.md:L{lineno}", is_inline=False)
         else:
             no_code_line = re.sub(r"`[^`]*`", "", line)
             assert r"\begin{aligned}" not in no_code_line, (
                 f"README.md:L{lineno} '\\begin{{aligned}}' prohibited inside single-line math."
             )
-            inline_spans = re.findall(r"\$([^$]+)\$", no_code_line)
-            total_inline_spans += len(inline_spans)
-            assert no_code_line.count("$") == 2 * len(inline_spans), (
+            assert re.search(r"\(\$[^$]*[()][^$]*\$\)", no_code_line) is None, (
+                f"README.md:L{lineno} GitHub GFM fails on '($...$)' containing nested parentheses: {line!r}"
+            )
+            inline_matches = list(re.finditer(r"\$([^$]+)\$", no_code_line))
+            total_inline_spans += len(inline_matches)
+            assert no_code_line.count("$") == 2 * len(inline_matches), (
                 f"README.md:L{lineno} unbalanced inline '$' delimiters: {line!r}"
             )
-            for span in inline_spans:
-                assert "*" not in span, f"README.md:L{lineno} use '\\ast' instead of '*' in inline math ${span}$."
+            for match in inline_matches:
+                s_idx, e_idx = match.start(), match.end()
+                prev_ch = no_code_line[s_idx - 1] if s_idx > 0 else " "
+                next_ch = no_code_line[e_idx] if e_idx < len(no_code_line) else " "
+                assert prev_ch in (" ", "("), (
+                    f"README.md:L{lineno} opening '$' preceded by {prev_ch!r} breaks GitHub GFM math: {line!r}"
+                )
+                assert not next_ch.isalnum(), (
+                    f"README.md:L{lineno} closing '$' followed by {next_ch!r} breaks GitHub GFM math: {line!r}"
+                )
+                _assert_gfm_math_expr_clean(match.group(1), f"README.md:L{lineno}", is_inline=True)
 
     assert len(display_delim_lines) >= 4
     assert len(display_delim_lines) % 2 == 0, f"Unbalanced '$$' count in README.md at lines {display_delim_lines}."
