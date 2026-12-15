@@ -390,6 +390,9 @@ def test_readme_python_snippets_execute_and_references_katex_hygiene() -> None:
     assert "sig_eps" not in readme_text, "Internal override 'sig_eps' should not appear in README.md."
     assert "## Quality Assurance & Numerical Guarantees" not in readme_text
     assert "**Soft-Slack Second-Order Risk Cones ($\\mathcal{K}_m$):**" in readme_text
+    assert "exceeds the hard-cone dual multiplier" in readme_text
+    assert "shifting Long and Mid Gov. Bonds (-11 pp, -2 pp)" in readme_text
+    assert "**`-46 bps`**, from `0.9422` to `0.9376`, across `50` seeds" in readme_text
     assert "**Online Auto-Calibration vs. User-Configurable Structural Arguments:**" in readme_text
     assert "daily decimal returns, 0.01 = 1%" in readme_text
 
