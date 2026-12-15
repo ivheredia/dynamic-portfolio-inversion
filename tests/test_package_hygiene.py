@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import io
 import re
 import subprocess
 import sys
+import tokenize
 from pathlib import Path
 
 import portfolio_inversion
@@ -28,7 +30,17 @@ def _git_tracked_files() -> list[Path]:
     return [REPO_ROOT / rel for rel in lines]
 
 
+def _contains_type_ignore_comment(source_text: str) -> bool:
+    return any(
+        tok.type == tokenize.COMMENT and TYPE_IGNORE_RE.search(tok.string) is not None
+        for tok in tokenize.generate_tokens(io.StringIO(source_text).readline)
+    )
+
+
 def test_package_version_py_typed_and_zero_type_ignores() -> None:
+    assert _contains_type_ignore_comment("x: int = 'bad'  # type: ignore[assignment]\n")
+    assert not _contains_type_ignore_comment('prose = "0 `# type: ignore` directives"\n')
+
     assert portfolio_inversion.__version__ == "0.1.0"
     pkg_dir = REPO_ROOT / "src" / "portfolio_inversion"
     assert (pkg_dir / "py.typed").is_file()
@@ -37,7 +49,7 @@ def test_package_version_py_typed_and_zero_type_ignores() -> None:
     assert len(py_files) >= 1
     for py_file in py_files:
         content = py_file.read_text(encoding="utf-8")
-        assert TYPE_IGNORE_RE.search(content) is None, f"Forbidden type-ignore directive in {py_file}"
+        assert not _contains_type_ignore_comment(content), f"Forbidden type-ignore directive in {py_file}"
 
 
 def test_apache_2_0_license_complete_and_attributed() -> None:
@@ -112,7 +124,7 @@ def test_ruff_format_check_and_examples_zero_type_ignores() -> None:
             assert len(py_files) >= 1
             for py_file in py_files:
                 content = py_file.read_text(encoding="utf-8")
-                assert TYPE_IGNORE_RE.search(content) is None, f"Forbidden type-ignore directive in {py_file}"
+                assert not _contains_type_ignore_comment(content), f"Forbidden type-ignore directive in {py_file}"
 
 
 def _extract_relative_markdown_links(md_path: Path) -> list[str]:

@@ -263,6 +263,9 @@ def test_benchmark_empirical_superiority_over_sharpe_and_exact_readme_sync() -> 
     assert full_row.oos_r2_adj >= 0.90
     assert full_row.oos_r2_adj > sharpe_row.oos_r2_adj
     assert full_row.oos_te_bps < sharpe_row.oos_te_bps
+    assert (sharpe_row.is_r2_adj - sharpe_row.oos_r2_adj) > 0.02
+    assert abs(full_row.is_r2_adj - full_row.oos_r2_adj) < 0.005
+    assert (sharpe_row.is_r2_adj - sharpe_row.oos_r2_adj) > 10.0 * abs(full_row.is_r2_adj - full_row.oos_r2_adj)
     assert all(r.median_solve_ms > 0.0 for r in rows)
 
     # Exact character-for-character synchronization with README.md
@@ -291,6 +294,57 @@ def _extract_readme_python_blocks(readme_text: str) -> list[str]:
     return [match.group(1) for match in pattern.finditer(readme_text)]
 
 
+def _count_unescaped_pipes(line: str) -> int:
+    return len(re.findall(r"(?<!\\)\|", line))
+
+
+def _validate_single_gfm_table(block: list[str], tbl_idx: int) -> None:
+    assert len(block) >= 3, (
+        f"README.md table #{tbl_idx} must have >= 3 lines (header, separator, >= 1 row), got {len(block)}."
+    )
+    expected_pipes = _count_unescaped_pipes(block[1])
+    assert expected_pipes >= 3, f"README.md table #{tbl_idx} separator row has too few pipes: {block[1]!r}"
+    sep_cells = block[1].strip()[1:-1].split("|")
+    assert all(re.fullmatch(r":?-{3,}:?", cell.strip()) is not None for cell in sep_cells), (
+        f"README.md table #{tbl_idx} has malformed GFM alignment row: {block[1]!r}"
+    )
+    for row_idx, line in enumerate(block, start=1):
+        assert line.rstrip().endswith("|"), f"README.md table #{tbl_idx} row {row_idx} does not end with '|': {line!r}"
+        actual_pipes = _count_unescaped_pipes(line)
+        assert actual_pipes == expected_pipes, (
+            f"README.md table #{tbl_idx} row {row_idx} has {actual_pipes} unescaped '|' "
+            f"vs {expected_pipes} in alignment row:\n"
+            f"  row      : {line}\n"
+            f"  separator: {block[1]}"
+        )
+
+
+def _validate_readme_gfm_tables(md_text: str) -> list[list[str]]:
+    table_blocks: list[list[str]] = []
+    current_block: list[str] = []
+    in_fence = False
+    for raw_line in md_text.splitlines():
+        stripped = raw_line.strip()
+        if stripped.startswith("```"):
+            if current_block:
+                table_blocks.append(current_block)
+                current_block = []
+            in_fence = not in_fence
+            continue
+        if not in_fence and raw_line.startswith("|"):
+            current_block.append(raw_line)
+        elif current_block:
+            table_blocks.append(current_block)
+            current_block = []
+    if current_block:
+        table_blocks.append(current_block)
+
+    assert len(table_blocks) >= 1, "Expected at least 1 GFM Markdown table in README.md."
+    for tbl_idx, block in enumerate(table_blocks, start=1):
+        _validate_single_gfm_table(block, tbl_idx)
+    return table_blocks
+
+
 def test_readme_python_snippets_execute_and_references_katex_hygiene() -> None:
     readme_text = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
 
@@ -299,6 +353,7 @@ def test_readme_python_snippets_execute_and_references_katex_hygiene() -> None:
     assert len(python_blocks) >= 2, f"Expected >= 2 Python blocks in README.md, got {len(python_blocks)}."
 
     outputs: list[str] = []
+    namespaces: list[dict[str, Any]] = []
     for idx, code_block in enumerate(python_blocks, start=1):
         buf = io.StringIO()
         isolated_ns: dict[str, Any] = {"__name__": f"__readme_block_{idx}__"}
@@ -307,19 +362,82 @@ def test_readme_python_snippets_execute_and_references_katex_hygiene() -> None:
         out = buf.getvalue().strip()
         assert out, f"README.md Python block {idx} produced empty stdout."
         outputs.append(out)
+        namespaces.append(isolated_ns)
+
+    qs1_non_comment_code = "\n".join(
+        line.split("#", 1)[0] for line in python_blocks[0].splitlines() if not line.lstrip().startswith("#")
+    )
+    assert "w_prev" not in qs1_non_comment_code
+    assert "lam_turn" not in qs1_non_comment_code
+
+    w_true_qs1 = np.asarray(namespaces[0]["w_true"], dtype=np.float64)
+    x_win_qs1 = np.asarray(namespaces[0]["X_win"], dtype=np.float64)
+    res_qs1 = namespaces[0]["result"]
+    assert float(np.max(np.abs(res_qs1.weights - w_true_qs1))) < 0.08
+    assert float(res_qs1.primal_violation) <= 1e-10
+    asset_vols_bps = np.std(x_win_qs1, axis=0) * 1e4
+    assert 1.5 <= float(asset_vols_bps[0]) <= 6.0
+    assert 20.0 <= float(asset_vols_bps[1]) <= 50.0
+    assert 45.0 <= float(asset_vols_bps[2]) <= 85.0
+    assert 80.0 <= float(asset_vols_bps[3]) <= 145.0
+    assert float(np.corrcoef(x_win_qs1[:, 1], x_win_qs1[:, 2])[0, 1]) >= 0.80
 
     assert "violation=" in outputs[0]
     assert "Weight MAE: 2.27 pp | Turnover: 2.95 pp" in outputs[1]
 
-    # 2. Assert all 17 verified benchmark references appear verbatim before Citation
+    # 2. Assert zero "oracle" jargon, zero "sig_eps" clutter, and key Stage 2d editorial sections
+    assert "oracle" not in readme_text.lower(), "Forbidden 'oracle' jargon found in README.md."
+    assert "sig_eps" not in readme_text, "Internal override 'sig_eps' should not appear in README.md."
+    assert "## Quality Assurance & Numerical Guarantees" not in readme_text
+    assert "**Soft-Slack Second-Order Risk Cones ($\\mathcal{K}_m$):**" in readme_text
+    assert "**Online Auto-Calibration vs. User-Configurable Structural Arguments:**" in readme_text
+    assert "daily decimal returns, 0.01 = 1%" in readme_text
+
+    # 3. Validate uniform unescaped '|' column counts across all GFM Markdown tables in README.md
+    malformed_table = "| Method | Max |Delta w| |\n| :--- | ---: |\n| Baseline | 0.00 |\n"
+    with pytest.raises(AssertionError, match="unescaped '\\|'"):
+        _validate_readme_gfm_tables(malformed_table)
+    readme_tables = _validate_readme_gfm_tables(readme_text)
+    assert len(readme_tables) == 1
+
+    # 4. Assert all 17 verified references appear numbered 1..17 in ## References
+    #    AND their first-citation positions in the README body are strictly increasing
     assert len(VERIFIED_BENCHMARK_REFERENCES) == 17
     refs_pos = readme_text.find("## References")
     cite_pos = readme_text.find("## Citation")
     assert 0 <= refs_pos < cite_pos, "README.md must include '## References' before '## Citation'."
-    for ref_entry in VERIFIED_BENCHMARK_REFERENCES:
-        assert ref_entry in readme_text, f"Missing verified reference in README.md: {ref_entry}"
+    body_before_refs = readme_text[:refs_pos]
+    refs_section = readme_text[refs_pos:cite_pos]
 
-    # 3. Assert KaTeX display math delimiters start at column 0 on own line with balanced even count
+    expected_numbered_refs = [f"{idx}. {ref}" for idx, ref in enumerate(VERIFIED_BENCHMARK_REFERENCES, start=1)]
+    actual_ref_lines = [
+        line.strip()
+        for line in refs_section.splitlines()
+        if line.strip() and not line.startswith("## ") and line.strip() != "---"
+    ]
+    assert actual_ref_lines == expected_numbered_refs, (
+        "## References in README.md must list 1..17 matching VERIFIED_BENCHMARK_REFERENCES verbatim."
+    )
+
+    first_citation_positions: list[int] = []
+    for idx, ref_entry in enumerate(VERIFIED_BENCHMARK_REFERENCES, start=1):
+        first_surname = ref_entry.split(",", 1)[0].strip()
+        year_match = re.search(r"\((\d{4})\)", ref_entry)
+        assert year_match is not None, f"Could not parse year from reference #{idx}: {ref_entry}"
+        cite_re = re.compile(rf"\b{re.escape(first_surname)}[^();\n]*?\b{year_match.group(1)}\b")
+        body_match = cite_re.search(body_before_refs)
+        assert body_match is not None, (
+            f"Reference #{idx} ({first_surname}, {year_match.group(1)}) not cited in README.md body."
+        )
+        first_citation_positions.append(body_match.start())
+
+    for idx in range(len(first_citation_positions) - 1):
+        assert first_citation_positions[idx] < first_citation_positions[idx + 1], (
+            f"README.md first-appearance citation order violated between #{idx + 1} "
+            f"(pos={first_citation_positions[idx]}) and #{idx + 2} (pos={first_citation_positions[idx + 1]})."
+        )
+
+    # 5. Assert KaTeX display math delimiters start at column 0 on own line with balanced even count
     in_fence = False
     display_delim_lines: list[int] = []
     in_display_math = False
@@ -355,7 +473,7 @@ def test_readme_python_snippets_execute_and_references_katex_hygiene() -> None:
     assert len(display_delim_lines) % 2 == 0, f"Unbalanced '$$' count in README.md at lines {display_delim_lines}."
     assert total_inline_spans >= 20, f"Expected >= 20 inline '$...$' math spans in README.md, got {total_inline_spans}."
 
-    # 4. Assert numbered figure captions and institutional asset labels (zero internal identifiers)
+    # 6. Assert numbered figure captions and institutional asset labels (zero internal identifiers)
     fig1_pos = readme_text.find("*Figure 1.")
     fig2_pos = readme_text.find("*Figure 2.")
     fig3_pos = readme_text.find("*Figure 3.")
