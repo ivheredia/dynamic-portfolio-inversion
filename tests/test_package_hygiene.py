@@ -180,6 +180,7 @@ def test_public_showcase_citation_ci_workflow_and_markdown_links() -> None:
         'family-names: "Heredia de la Cruz"',
         'given-names: "Ivan"',
         'email: "ivheredia@gmail.com"',
+        'orcid: "https://orcid.org/0000-0002-8133-6467"',
         'version: "0.1.0"',
         'license: "Apache-2.0"',
         'repository-code: "https://github.com/ivheredia/dynamic-portfolio-inversion"',
